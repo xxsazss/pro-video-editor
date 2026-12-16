@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'puppeteer_panel.dart';
 
 void main() => runApp(const ProVideoEditorApp());
 
@@ -29,7 +30,9 @@ class EditorScreen extends StatefulWidget {
 class _EditorScreenState extends State<EditorScreen> {
   bool isVertical = false;
   double clipDuration = 3.0;
-  String activeTool = 'Ready (Select 0.5s - 5.0s clip)';
+  String activeTool = 'Image-to-Motion';
+  MotionPreset preset = MotionPreset.headNod;
+  double intensity = 0.7;
 
   final List<String> proTools = const [
     'Image-to-Motion',
@@ -61,29 +64,67 @@ class _EditorScreenState extends State<EditorScreen> {
               child: AspectRatio(
                 aspectRatio: isVertical ? 9 / 16 : 16 / 9,
                 child: Container(
-                  margin: const EdgeInsets.all(16),
+                  margin: const EdgeInsets.all(14),
+                  padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
                     color: const Color(0xFF1B1E28),
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(color: const Color(0xFF6C63FF), width: 1.5),
                   ),
-                  child: Center(
-                    child: Text(activeTool,
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(fontSize: 15, color: Colors.white70)),
-                  ),
+                  child: activeTool == 'Image-to-Motion'
+                      ? CustomPaint(
+                          painter: PuppeteerMeshPainter(
+                            preset: preset,
+                            intensity: intensity,
+                            phase: 0.35,
+                          ),
+                          child: Align(
+                            alignment: Alignment.bottomCenter,
+                            child: Text(
+                              'Puppeteer: ${preset.name} (${(intensity * 100).round()}%)',
+                              style: const TextStyle(fontSize: 12, color: Colors.white70),
+                            ),
+                          ),
+                        )
+                      : Center(
+                          child: Text('$activeTool (${clipDuration.toStringAsFixed(1)}s)',
+                              style: const TextStyle(fontSize: 15, color: Colors.white70)),
+                        ),
                 ),
               ),
             ),
           ),
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
             color: const Color(0xFF161820),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                if (activeTool == 'Image-to-Motion') ...[
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: MotionPreset.values.map((p) {
+                        return Padding(
+                          padding: const EdgeInsets.only(right: 6),
+                          child: ChoiceChip(
+                            label: Text(p.name),
+                            selected: preset == p,
+                            onSelected: (_) => setState(() => preset = p),
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                  ),
+                  Slider(
+                    value: intensity,
+                    min: 0.0,
+                    max: 1.0,
+                    onChanged: (v) => setState(() => intensity = v),
+                  ),
+                ],
                 Text('Selection Segment: ${clipDuration.toStringAsFixed(1)}s',
-                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
                 Slider(
                   value: clipDuration,
                   min: 0.5,
@@ -98,8 +139,7 @@ class _EditorScreenState extends State<EditorScreen> {
                       return Padding(
                         padding: const EdgeInsets.only(right: 8),
                         child: ElevatedButton(
-                          onPressed: () => setState(() =>
-                              activeTool = '$tool (${clipDuration.toStringAsFixed(1)}s)'),
+                          onPressed: () => setState(() => activeTool = tool),
                           child: Text(tool),
                         ),
                       );
