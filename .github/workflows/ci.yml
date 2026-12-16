@@ -1,4 +1,4 @@
-name: Fast Multi-Lang CI
+name: Fast 4-Lang Pro Editor CI
 
 on:
   push:
@@ -21,6 +21,18 @@ jobs:
         run: |
           g++ -std=c++17 -O2 native/roto_refine.cpp native/test_roto.cpp -o test_roto && ./test_roto
           g++ -std=c++17 -O2 native/outpaint_fill.cpp native/test_outpaint.cpp -o test_outpaint && ./test_outpaint
+
+  test-python-ai:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Run AI Registry Tests
+        run: |
+          pip install pytest
+          pytest -v
 
   test-flutter-app:
     runs-on: ubuntu-latest

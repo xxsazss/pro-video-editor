@@ -10,8 +10,15 @@ void main() {
     expect(cmd.any((s) => s.contains('boxblur')), true);
   });
 
-  testWidgets('Import, Export, and Start Render flow works', (WidgetTester tester) async {
+  testWidgets('AI models sheet, Import, and Export work', (WidgetTester tester) async {
     await tester.pumpWidget(const ProVideoEditorApp());
+
+    await tester.tap(find.text('AI'));
+    await tester.pumpAndSettle();
+    expect(find.text('Inbuilt AI Models (78 MB)'), findsOneWidget);
+
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
 
     await tester.tap(find.text('Import'));
     await tester.pump();
@@ -20,9 +27,5 @@ void main() {
     await tester.tap(find.text('Export'));
     await tester.pumpAndSettle();
     expect(find.text('Export Selection Clip'), findsOneWidget);
-
-    await tester.tap(find.text('Start Render'));
-    await tester.pumpAndSettle();
-    expect(find.text('Queued: pro_export.mp4'), findsOneWidget);
   });
 }

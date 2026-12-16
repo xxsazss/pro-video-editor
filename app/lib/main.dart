@@ -6,6 +6,7 @@ import 'outpaint_foley_panel.dart';
 import 'timeline_widget.dart';
 import 'native_bridge.dart';
 import 'render_pipeline.dart';
+import 'ai_models.dart';
 
 void main() => runApp(const ProVideoEditorApp());
 
@@ -174,9 +175,13 @@ class _EditorScreenState extends State<EditorScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Pro Editor Studio'),
+        title: const Text('Editor'),
         backgroundColor: const Color(0xFF161820),
         actions: [
+          TextButton(
+            onPressed: () => showAiModelsSheet(context),
+            child: const Text('AI', style: TextStyle(color: Colors.greenAccent)),
+          ),
           TextButton(
             onPressed: _importSampleClip,
             child: const Text('Import', style: TextStyle(color: Colors.amberAccent)),
