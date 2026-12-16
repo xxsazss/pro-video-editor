@@ -1,4 +1,4 @@
-name: Fast Code & Test CI
+name: Fast Multi-Lang CI
 
 on:
   push:
@@ -12,6 +12,15 @@ jobs:
       - uses: actions/checkout@v4
       - name: Run Rust Core Tests
         run: cargo test --verbose
+
+  test-cpp-roto:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build & Test C++ Roto Engine
+        run: |
+          g++ -std=c++17 -O2 native/roto_refine.cpp native/test_roto.cpp -o test_roto
+          ./test_roto
 
   test-flutter-app:
     runs-on: ubuntu-latest

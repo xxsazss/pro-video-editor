@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'puppeteer_panel.dart';
+import 'roto_panel.dart';
 
 void main() => runApp(const ProVideoEditorApp());
 
@@ -33,6 +34,8 @@ class _EditorScreenState extends State<EditorScreen> {
   String activeTool = 'Image-to-Motion';
   MotionPreset preset = MotionPreset.headNod;
   double intensity = 0.7;
+  RotoEffect rotoEffect = RotoEffect.glow;
+  double rotoFeather = 0.3;
 
   final List<String> proTools = const [
     'Image-to-Motion',
@@ -41,6 +44,41 @@ class _EditorScreenState extends State<EditorScreen> {
     'AI Foley',
     'Smart Roto',
   ];
+
+  Widget _buildCanvasPreview() {
+    if (activeTool == 'Image-to-Motion') {
+      return CustomPaint(
+        painter: PuppeteerMeshPainter(
+          preset: preset,
+          intensity: intensity,
+          phase: 0.35,
+        ),
+        child: Align(
+          alignment: Alignment.bottomCenter,
+          child: Text(
+            'Puppeteer: ${preset.name} (${(intensity * 100).round()}%)',
+            style: const TextStyle(fontSize: 12, color: Colors.white70),
+          ),
+        ),
+      );
+    }
+    if (activeTool == 'Smart Roto') {
+      return CustomPaint(
+        painter: SmartRotoPainter(effect: rotoEffect, feather: rotoFeather),
+        child: Align(
+          alignment: Alignment.bottomCenter,
+          child: Text(
+            'Roto: ${rotoEffect.name} (Feather ${(rotoFeather * 100).round()}%)',
+            style: const TextStyle(fontSize: 12, color: Colors.white70),
+          ),
+        ),
+      );
+    }
+    return Center(
+      child: Text('$activeTool (${clipDuration.toStringAsFixed(1)}s)',
+          style: const TextStyle(fontSize: 15, color: Colors.white70)),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -65,31 +103,13 @@ class _EditorScreenState extends State<EditorScreen> {
                 aspectRatio: isVertical ? 9 / 16 : 16 / 9,
                 child: Container(
                   margin: const EdgeInsets.all(14),
-                  padding: const EdgeInsets.all(16),
+                  padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
                     color: const Color(0xFF1B1E28),
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(color: const Color(0xFF6C63FF), width: 1.5),
                   ),
-                  child: activeTool == 'Image-to-Motion'
-                      ? CustomPaint(
-                          painter: PuppeteerMeshPainter(
-                            preset: preset,
-                            intensity: intensity,
-                            phase: 0.35,
-                          ),
-                          child: Align(
-                            alignment: Alignment.bottomCenter,
-                            child: Text(
-                              'Puppeteer: ${preset.name} (${(intensity * 100).round()}%)',
-                              style: const TextStyle(fontSize: 12, color: Colors.white70),
-                            ),
-                          ),
-                        )
-                      : Center(
-                          child: Text('$activeTool (${clipDuration.toStringAsFixed(1)}s)',
-                              style: const TextStyle(fontSize: 15, color: Colors.white70)),
-                        ),
+                  child: _buildCanvasPreview(),
                 ),
               ),
             ),
@@ -121,6 +141,29 @@ class _EditorScreenState extends State<EditorScreen> {
                     min: 0.0,
                     max: 1.0,
                     onChanged: (v) => setState(() => intensity = v),
+                  ),
+                ],
+                if (activeTool == 'Smart Roto') ...[
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: RotoEffect.values.map((e) {
+                        return Padding(
+                          padding: const EdgeInsets.only(right: 6),
+                          child: ChoiceChip(
+                            label: Text(e.name),
+                            selected: rotoEffect == e,
+                            onSelected: (_) => setState(() => rotoEffect = e),
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                  ),
+                  Slider(
+                    value: rotoFeather,
+                    min: 0.0,
+                    max: 1.0,
+                    onChanged: (v) => setState(() => rotoFeather = v),
                   ),
                 ],
                 Text('Selection Segment: ${clipDuration.toStringAsFixed(1)}s',
