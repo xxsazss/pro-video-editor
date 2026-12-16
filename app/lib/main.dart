@@ -7,6 +7,7 @@ import 'timeline_widget.dart';
 import 'native_bridge.dart';
 import 'render_pipeline.dart';
 import 'ai_models.dart';
+import 'curve_editor.dart';
 
 void main() => runApp(const ProVideoEditorApp());
 
@@ -34,7 +35,9 @@ class EditorScreen extends StatefulWidget {
   State<EditorScreen> createState() => _EditorScreenState();
 }
 
-class _EditorScreenState extends State<EditorScreen> {
+class _EditorScreenState extends State<EditorScreen> with SingleTickerProviderStateMixin {
+  late final AnimationController _ticker;
+  bool isPlaying = false;
   bool isVertical = false;
   double clipDuration = 3.0;
   double playheadSec = 1.2;
@@ -42,6 +45,7 @@ class _EditorScreenState extends State<EditorScreen> {
   String renderStatus = '';
   final List<double> keyframes = [0.5, 1.5, 2.5];
 
+  EasingPreset easingPreset = EasingPreset.easeInOut;
   String activeTool = 'Image-to-Motion';
   MotionPreset preset = MotionPreset.headNod;
   double intensity = 0.7;
@@ -59,6 +63,34 @@ class _EditorScreenState extends State<EditorScreen> {
     'AI Foley',
     'Smart Roto',
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    _ticker = AnimationController(vsync: this, duration: const Duration(seconds: 3))
+      ..addListener(() {
+        if (isPlaying) {
+          setState(() => playheadSec = _ticker.value * clipDuration);
+        }
+      });
+  }
+
+  @override
+  void dispose() {
+    _ticker.dispose();
+    super.dispose();
+  }
+
+  void _togglePlay() {
+    setState(() {
+      isPlaying = !isPlaying;
+      if (isPlaying) {
+        _ticker.repeat();
+      } else {
+        _ticker.stop();
+      }
+    });
+  }
 
   void _importSampleClip() {
     setState(() {
@@ -93,7 +125,7 @@ class _EditorScreenState extends State<EditorScreen> {
             const Text('Export Selection Clip',
                 style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
             const SizedBox(height: 8),
-            Text('Tool: $activeTool | Aspect: ${isVertical ? "9:16" : "16:9"}'),
+            Text('Tool: $activeTool | Curve: ${easingPreset.label}'),
             Text('Segment: ${clipDuration.toStringAsFixed(1)}s | Keyframes: ${keyframes.length}'),
             Text('Core Check: ${valid ? "READY (Native Fast Slice)" : "INVALID"}'),
             const SizedBox(height: 6),
@@ -118,15 +150,16 @@ class _EditorScreenState extends State<EditorScreen> {
 
   Widget _buildCanvasPreview() {
     if (activeTool == 'Image-to-Motion') {
+      final rawPhase = (playheadSec / clipDuration).clamp(0.0, 1.0);
       return CustomPaint(
         painter: PuppeteerMeshPainter(
           preset: preset,
           intensity: intensity,
-          phase: (playheadSec / clipDuration).clamp(0.0, 1.0),
+          phase: easingPreset.eval(rawPhase),
         ),
         child: Align(
           alignment: Alignment.bottomCenter,
-          child: Text('Puppeteer: ${preset.name} (${(intensity * 100).round()}%)',
+          child: Text('Puppeteer: ${preset.name} | ${easingPreset.label}',
               style: const TextStyle(fontSize: 12, color: Colors.white70)),
         ),
       );
@@ -238,17 +271,29 @@ class _EditorScreenState extends State<EditorScreen> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text('Playhead: ${playheadSec.toStringAsFixed(1)}s / ${clipDuration.toStringAsFixed(1)}s',
-                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-                    Text('KF: ${keyframes.length}', style: const TextStyle(fontSize: 12, color: Colors.amberAccent)),
+                    TextButton(
+                      onPressed: _togglePlay,
+                      child: Text(isPlaying ? 'Pause' : 'Play',
+                          style: const TextStyle(color: Colors.greenAccent)),
+                    ),
+                    Text('${playheadSec.toStringAsFixed(1)}s | KF:${keyframes.length}',
+                        style: const TextStyle(fontSize: 11, color: Colors.white70)),
+                    TextButton(
+                      onPressed: () => showCurveEditorSheet(
+                        context,
+                        easingPreset,
+                        (e) => setState(() => easingPreset = e),
+                      ),
+                      child: const Text('Curve'),
+                    ),
                     TextButton(
                       onPressed: () => setState(() => keyframes.add(playheadSec)),
-                      child: const Text('+ Keyframe'),
+                      child: const Text('+ KF'),
                     ),
                   ],
                 ),
                 SizedBox(
-                  height: 30,
+                  height: 28,
                   child: Slider(
                     value: playheadSec.clamp(0.0, clipDuration),
                     min: 0.0,
