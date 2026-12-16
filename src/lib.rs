@@ -3,6 +3,7 @@ use std::f64::consts::PI;
 pub mod audio_dsp;
 pub mod foley_engine;
 pub mod timeline;
+pub mod ffi;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ClipSegment {

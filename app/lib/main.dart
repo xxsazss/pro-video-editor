@@ -4,6 +4,7 @@ import 'roto_panel.dart';
 import 'voice_panel.dart';
 import 'outpaint_foley_panel.dart';
 import 'timeline_widget.dart';
+import 'native_bridge.dart';
 
 void main() => runApp(const ProVideoEditorApp());
 
@@ -54,6 +55,37 @@ class _EditorScreenState extends State<EditorScreen> {
     'AI Foley',
     'Smart Roto',
   ];
+
+  void _openExportSheet() {
+    final valid = NativeCoreBridge.isValidSegment(0.0, clipDuration);
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: const Color(0xFF161820),
+      builder: (_) => Padding(
+        padding: const EdgeInsets.all(18),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Export Selection Clip',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 8),
+            Text('Tool: $activeTool | Aspect: ${isVertical ? "9:16" : "16:9"}'),
+            Text('Segment: ${clipDuration.toStringAsFixed(1)}s | Keyframes: ${keyframes.length}'),
+            Text('Core Check: ${valid ? "READY (Native Fast Slice)" : "INVALID"}'),
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Start Render'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   Widget _buildCanvasPreview() {
     if (activeTool == 'Image-to-Motion') {
@@ -121,6 +153,11 @@ class _EditorScreenState extends State<EditorScreen> {
             onPressed: () => setState(() => isVertical = !isVertical),
             child: Text(isVertical ? '9:16' : '16:9',
                 style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+          ),
+          TextButton(
+            onPressed: _openExportSheet,
+            child: const Text('Export',
+                style: TextStyle(color: Color(0xFF00E5FF), fontWeight: FontWeight.bold)),
           ),
         ],
       ),
