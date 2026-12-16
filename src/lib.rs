@@ -1,6 +1,7 @@
 use std::f64::consts::PI;
 
 pub mod audio_dsp;
+pub mod foley_engine;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ClipSegment {

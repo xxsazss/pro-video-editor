@@ -13,14 +13,14 @@ jobs:
       - name: Run Rust Core Tests
         run: cargo test --verbose
 
-  test-cpp-roto:
+  test-cpp-native:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Build & Test C++ Roto Engine
+      - name: Build & Test C++ Roto + Outpaint
         run: |
-          g++ -std=c++17 -O2 native/roto_refine.cpp native/test_roto.cpp -o test_roto
-          ./test_roto
+          g++ -std=c++17 -O2 native/roto_refine.cpp native/test_roto.cpp -o test_roto && ./test_roto
+          g++ -std=c++17 -O2 native/outpaint_fill.cpp native/test_outpaint.cpp -o test_outpaint && ./test_outpaint
 
   test-flutter-app:
     runs-on: ubuntu-latest

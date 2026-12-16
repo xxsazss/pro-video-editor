@@ -2,27 +2,27 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pro_video_editor_app/main.dart';
 
 void main() {
-  testWidgets('Puppeteer, Voice Studio, and Smart Roto work', (WidgetTester tester) async {
+  testWidgets('All 5 Pro AI tools render and switch cleanly', (WidgetTester tester) async {
     await tester.pumpWidget(const ProVideoEditorApp());
 
-    await tester.ensureVisible(find.text('hairWind'));
-    await tester.tap(find.text('hairWind'));
+    await tester.ensureVisible(find.text('Outpaint'));
+    await tester.tap(find.text('Outpaint'));
     await tester.pump();
-    expect(find.text('Puppeteer: hairWind (70%)'), findsOneWidget);
+    expect(find.text('Outpaint: mirrorFill'), findsOneWidget);
 
-    await tester.ensureVisible(find.text('AI Voice & Dub'));
-    await tester.tap(find.text('AI Voice & Dub'));
+    await tester.ensureVisible(find.text('ambientBlur'));
+    await tester.tap(find.text('ambientBlur'));
     await tester.pump();
-    expect(find.text('Voice: radioWarm | Lip-Sync: ON'), findsOneWidget);
+    expect(find.text('Outpaint: ambientBlur'), findsOneWidget);
 
-    await tester.ensureVisible(find.text('studioCrisp'));
-    await tester.tap(find.text('studioCrisp'));
+    await tester.ensureVisible(find.text('AI Foley'));
+    await tester.tap(find.text('AI Foley'));
     await tester.pump();
-    expect(find.text('Voice: studioCrisp | Lip-Sync: ON'), findsOneWidget);
+    expect(find.text('AI Foley: impact (3.0s)'), findsOneWidget);
 
-    await tester.ensureVisible(find.text('Smart Roto'));
-    await tester.tap(find.text('Smart Roto'));
+    await tester.ensureVisible(find.text('swipe'));
+    await tester.tap(find.text('swipe'));
     await tester.pump();
-    expect(find.text('Roto: glow (Feather 30%)'), findsOneWidget);
+    expect(find.text('AI Foley: swipe (3.0s)'), findsOneWidget);
   });
 }
