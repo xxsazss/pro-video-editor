@@ -91,20 +91,19 @@ class _EditorScreenState extends State<EditorScreen> {
                   divisions: 9,
                   onChanged: (v) => setState(() => clipDuration = v),
                 ),
-                SizedBox(
-                  height: 46,
-                  child: ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    itemCount: proTools.length,
-                    separatorBuilder: (_, __) => const SizedBox(width: 8),
-                    itemBuilder: (context, i) {
-                      final tool = proTools[i];
-                      return ElevatedButton(
-                        onPressed: () => setState(() =>
-                            activeTool = '$tool (${clipDuration.toStringAsFixed(1)}s)'),
-                        child: Text(tool),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: proTools.map((tool) {
+                      return Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: ElevatedButton(
+                          onPressed: () => setState(() =>
+                              activeTool = '$tool (${clipDuration.toStringAsFixed(1)}s)'),
+                          child: Text(tool),
+                        ),
                       );
-                    },
+                    }).toList(),
                   ),
                 ),
               ],
