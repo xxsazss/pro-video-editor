@@ -5,6 +5,7 @@ import 'voice_panel.dart';
 import 'outpaint_foley_panel.dart';
 import 'timeline_widget.dart';
 import 'native_bridge.dart';
+import 'render_pipeline.dart';
 
 void main() => runApp(const ProVideoEditorApp());
 
@@ -36,6 +37,8 @@ class _EditorScreenState extends State<EditorScreen> {
   bool isVertical = false;
   double clipDuration = 3.0;
   double playheadSec = 1.2;
+  String? importedClipPath;
+  String renderStatus = '';
   final List<double> keyframes = [0.5, 1.5, 2.5];
 
   String activeTool = 'Image-to-Motion';
@@ -56,8 +59,27 @@ class _EditorScreenState extends State<EditorScreen> {
     'Smart Roto',
   ];
 
+  void _importSampleClip() {
+    setState(() {
+      importedClipPath = '/storage/emulated/0/Movies/raw_clip.mp4';
+      renderStatus = 'Loaded: raw_clip.mp4';
+    });
+  }
+
   void _openExportSheet() {
     final valid = NativeCoreBridge.isValidSegment(0.0, clipDuration);
+    final clip = MediaClip(
+      path: importedClipPath ?? '/storage/emulated/0/Movies/raw_clip.mp4',
+      startSec: 0.0,
+      durationSec: clipDuration,
+      isVertical: isVertical,
+    );
+    final cmd = RenderPipeline.buildCommand(
+      clip: clip,
+      activeTool: activeTool,
+      outputPath: '/storage/emulated/0/Movies/pro_export.mp4',
+    );
+
     showModalBottomSheet(
       context: context,
       backgroundColor: const Color(0xFF161820),
@@ -73,11 +95,17 @@ class _EditorScreenState extends State<EditorScreen> {
             Text('Tool: $activeTool | Aspect: ${isVertical ? "9:16" : "16:9"}'),
             Text('Segment: ${clipDuration.toStringAsFixed(1)}s | Keyframes: ${keyframes.length}'),
             Text('Core Check: ${valid ? "READY (Native Fast Slice)" : "INVALID"}'),
+            const SizedBox(height: 6),
+            Text('Pipeline: ffmpeg ${cmd.take(6).join(" ")} ...',
+                style: const TextStyle(fontSize: 11, color: Colors.white54)),
             const SizedBox(height: 12),
             SizedBox(
               width: double.infinity,
               child: ElevatedButton(
-                onPressed: () => Navigator.pop(context),
+                onPressed: () {
+                  setState(() => renderStatus = 'Queued: pro_export.mp4');
+                  Navigator.pop(context);
+                },
                 child: const Text('Start Render'),
               ),
             ),
@@ -150,6 +178,10 @@ class _EditorScreenState extends State<EditorScreen> {
         backgroundColor: const Color(0xFF161820),
         actions: [
           TextButton(
+            onPressed: _importSampleClip,
+            child: const Text('Import', style: TextStyle(color: Colors.amberAccent)),
+          ),
+          TextButton(
             onPressed: () => setState(() => isVertical = !isVertical),
             child: Text(isVertical ? '9:16' : '16:9',
                 style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
@@ -163,6 +195,13 @@ class _EditorScreenState extends State<EditorScreen> {
       ),
       body: Column(
         children: [
+          if (renderStatus.isNotEmpty)
+            Container(
+              width: double.infinity,
+              color: const Color(0xFF1B1E28),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+              child: Text(renderStatus, style: const TextStyle(fontSize: 11, color: Colors.greenAccent)),
+            ),
           Expanded(
             child: Center(
               child: AspectRatio(
