@@ -3,6 +3,7 @@ import 'puppeteer_panel.dart';
 import 'roto_panel.dart';
 import 'voice_panel.dart';
 import 'outpaint_foley_panel.dart';
+import 'timeline_widget.dart';
 
 void main() => runApp(const ProVideoEditorApp());
 
@@ -33,6 +34,9 @@ class EditorScreen extends StatefulWidget {
 class _EditorScreenState extends State<EditorScreen> {
   bool isVertical = false;
   double clipDuration = 3.0;
+  double playheadSec = 1.2;
+  final List<double> keyframes = [0.5, 1.5, 2.5];
+
   String activeTool = 'Image-to-Motion';
   MotionPreset preset = MotionPreset.headNod;
   double intensity = 0.7;
@@ -54,7 +58,11 @@ class _EditorScreenState extends State<EditorScreen> {
   Widget _buildCanvasPreview() {
     if (activeTool == 'Image-to-Motion') {
       return CustomPaint(
-        painter: PuppeteerMeshPainter(preset: preset, intensity: intensity, phase: 0.35),
+        painter: PuppeteerMeshPainter(
+          preset: preset,
+          intensity: intensity,
+          phase: (playheadSec / clipDuration).clamp(0.0, 1.0),
+        ),
         child: Align(
           alignment: Alignment.bottomCenter,
           child: Text('Puppeteer: ${preset.name} (${(intensity * 100).round()}%)',
@@ -119,13 +127,12 @@ class _EditorScreenState extends State<EditorScreen> {
       body: Column(
         children: [
           Expanded(
-            flex: 3,
             child: Center(
               child: AspectRatio(
                 aspectRatio: isVertical ? 9 / 16 : 16 / 9,
                 child: Container(
-                  margin: const EdgeInsets.all(14),
-                  padding: const EdgeInsets.all(12),
+                  margin: const EdgeInsets.all(10),
+                  padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
                     color: const Color(0xFF1B1E28),
                     borderRadius: BorderRadius.circular(12),
@@ -136,13 +143,39 @@ class _EditorScreenState extends State<EditorScreen> {
               ),
             ),
           ),
+          MultiTrackTimeline(
+            playheadSec: playheadSec,
+            maxDurationSec: clipDuration,
+            keyframes: keyframes,
+          ),
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
             color: const Color(0xFF161820),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (activeTool == 'Image-to-Motion') ...[
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text('Playhead: ${playheadSec.toStringAsFixed(1)}s / ${clipDuration.toStringAsFixed(1)}s',
+                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                    Text('KF: ${keyframes.length}', style: const TextStyle(fontSize: 12, color: Colors.amberAccent)),
+                    TextButton(
+                      onPressed: () => setState(() => keyframes.add(playheadSec)),
+                      child: const Text('+ Keyframe'),
+                    ),
+                  ],
+                ),
+                SizedBox(
+                  height: 30,
+                  child: Slider(
+                    value: playheadSec.clamp(0.0, clipDuration),
+                    min: 0.0,
+                    max: clipDuration,
+                    onChanged: (v) => setState(() => playheadSec = v),
+                  ),
+                ),
+                if (activeTool == 'Image-to-Motion')
                   SingleChildScrollView(
                     scrollDirection: Axis.horizontal,
                     child: Row(
@@ -156,9 +189,7 @@ class _EditorScreenState extends State<EditorScreen> {
                       )).toList(),
                     ),
                   ),
-                  Slider(value: intensity, min: 0.0, max: 1.0, onChanged: (v) => setState(() => intensity = v)),
-                ],
-                if (activeTool == 'Smart Roto') ...[
+                if (activeTool == 'Smart Roto')
                   SingleChildScrollView(
                     scrollDirection: Axis.horizontal,
                     child: Row(
@@ -172,8 +203,6 @@ class _EditorScreenState extends State<EditorScreen> {
                       )).toList(),
                     ),
                   ),
-                  Slider(value: rotoFeather, min: 0.0, max: 1.0, onChanged: (v) => setState(() => rotoFeather = v)),
-                ],
                 if (activeTool == 'AI Voice & Dub')
                   SingleChildScrollView(
                     scrollDirection: Axis.horizontal,
@@ -223,15 +252,7 @@ class _EditorScreenState extends State<EditorScreen> {
                       )).toList(),
                     ),
                   ),
-                Text('Selection Segment: ${clipDuration.toStringAsFixed(1)}s',
-                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-                Slider(
-                  value: clipDuration,
-                  min: 0.5,
-                  max: 5.0,
-                  divisions: 9,
-                  onChanged: (v) => setState(() => clipDuration = v),
-                ),
+                const SizedBox(height: 4),
                 SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   child: Row(
