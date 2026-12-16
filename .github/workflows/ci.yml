@@ -1,4 +1,4 @@
-name: Step 1 Core CI
+name: Step 2 Native App & Rust CI
 
 on:
   push:
@@ -11,5 +11,31 @@ jobs:
       - uses: actions/checkout@v4
       - name: Run Rust Core Tests
         run: cargo test --verbose
-      - name: Build Release Binary
-        run: cargo build --release
+
+  build-android-app:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+      - name: Generate Android Platform & Run Tests
+        working-directory: app
+        run: |
+          flutter create --platforms=android --org com.proeditor --project-name pro_video_editor_app ../_tmp_app
+          cp -r ../_tmp_app/android ./android
+          rm -rf ../_tmp_app
+          flutter pub get
+          flutter test
+      - name: Build Android APK
+        working-directory: app
+        run: flutter build apk --debug
+      - name: Upload Debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: pro-video-editor-apk
+          path: app/build/app/outputs/flutter-apk/app-debug.apk
