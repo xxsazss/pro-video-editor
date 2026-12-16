@@ -1,0 +1,15 @@
+name: Step 1 Core CI
+
+on:
+  push:
+    branches: [ main ]
+
+jobs:
+  test-rust-core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run Rust Core Tests
+        run: cargo test --verbose
+      - name: Build Release Binary
+        run: cargo build --release
