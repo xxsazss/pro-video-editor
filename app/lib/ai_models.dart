@@ -27,15 +27,24 @@ void showAiModelsSheet(BuildContext context) {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Inbuilt AI Models (${total.toStringAsFixed(0)} MB)',
-              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 8),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text('Inbuilt AI Models (${total.toStringAsFixed(0)} MB)',
+                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Close'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
           ...inbuiltModels.map((m) => Padding(
             padding: const EdgeInsets.symmetric(vertical: 3),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text('${m.feature}: ${m.modelName}', style: const TextStyle(fontSize: 12)),
+                Flexible(child: Text('${m.feature}: ${m.modelName}', style: const TextStyle(fontSize: 12))),
                 Text('${m.sizeMb} MB', style: const TextStyle(fontSize: 12, color: Color(0xFF00E5FF))),
               ],
             ),

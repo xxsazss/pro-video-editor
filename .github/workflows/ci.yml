@@ -32,7 +32,7 @@ jobs:
       - name: Run AI Registry Tests
         run: |
           pip install pytest
-          pytest -v
+          python -m pytest -v
 
   test-flutter-app:
     runs-on: ubuntu-latest

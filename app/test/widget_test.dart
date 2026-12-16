@@ -17,7 +17,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Inbuilt AI Models (78 MB)'), findsOneWidget);
 
-    await tester.tapAt(const Offset(10, 10));
+    await tester.tap(find.text('Close'));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Import'));
