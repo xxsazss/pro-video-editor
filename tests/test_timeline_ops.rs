@@ -317,3 +317,75 @@ fn test_roll_edit_through_ffi_history() {
     assert_eq!(undone.tracks[0].clips[0].out_sec, 4.0);
     pro_history_free(history);
 }
+
+#[test]
+fn test_trim_clip_head_tail_and_undo() {
+    let mut project = timeline_project();
+    let mut history = ProjectHistory::new();
+    let clip = project.clip("c2").unwrap().clone();
+    let op = ProjectOp::TrimClip {
+        clip_id: "c2".to_string(),
+        before_in: clip.in_sec,
+        before_out: clip.out_sec,
+        before_start: clip.start_sec,
+        after_in: clip.in_sec + 1.0,
+        after_out: clip.out_sec - 0.5,
+        after_start: clip.start_sec + 1.0,
+    };
+    apply_record(&mut history, &mut project, op);
+    let trimmed = project.clip("c2").unwrap();
+    assert_eq!(trimmed.in_sec, 11.0);
+    assert_eq!(trimmed.out_sec, 13.5);
+    assert_eq!(trimmed.start_sec, 5.0);
+    assert_eq!(trimmed.duration_sec(), 2.5);
+    assert_eq!(trimmed.end_sec(), 7.5);
+    history.undo(&mut project).unwrap();
+    let restored = project.clip("c2").unwrap();
+    assert_eq!(restored.in_sec, 10.0);
+    assert_eq!(restored.out_sec, 14.0);
+    assert_eq!(restored.start_sec, 4.0);
+    history.redo(&mut project).unwrap();
+    assert_eq!(project.clip("c2").unwrap().start_sec, 5.0);
+}
+
+#[test]
+fn test_trim_clip_rejects_invalid_range() {
+    let mut project = timeline_project();
+    let bad = ProjectOp::TrimClip {
+        clip_id: "c2".to_string(),
+        before_in: 10.0,
+        before_out: 14.0,
+        before_start: 4.0,
+        after_in: 13.0,
+        after_out: 12.0,
+        after_start: 7.0,
+    };
+    assert!(bad.apply(&mut project).is_err());
+    assert_eq!(project.clip("c2").unwrap().in_sec, 10.0);
+    assert_eq!(project.clip("c2").unwrap().start_sec, 4.0);
+}
+
+#[test]
+fn test_swap_clip_positions_reorders_and_undoes() {
+    let mut project = timeline_project();
+    let mut history = ProjectHistory::new();
+    apply_record(
+        &mut history,
+        &mut project,
+        ProjectOp::SwapClipPositions {
+            track_id: "v1".to_string(),
+            index_a: 0,
+            index_b: 2,
+        },
+    );
+    let ids: Vec<&str> = project.tracks[0].clips.iter().map(|c| c.id.as_str()).collect();
+    assert_eq!(ids, vec!["c3", "c2", "c1"]);
+    assert_eq!(project.tracks[0].clips[0].start_sec, 0.0);
+    assert_eq!(project.tracks[0].clips[2].start_sec, 8.0);
+    history.undo(&mut project).unwrap();
+    let ids: Vec<&str> = project.tracks[0].clips.iter().map(|c| c.id.as_str()).collect();
+    assert_eq!(ids, vec!["c1", "c2", "c3"]);
+    history.redo(&mut project).unwrap();
+    let ids: Vec<&str> = project.tracks[0].clips.iter().map(|c| c.id.as_str()).collect();
+    assert_eq!(ids, vec!["c3", "c2", "c1"]);
+}

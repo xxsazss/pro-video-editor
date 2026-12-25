@@ -189,3 +189,28 @@ undo/redo now transactional on failure.
 Known pre-existing defects still open (not M2/M3 regressions): Dart `EasingPreset`
 duplicates Rust `cubic_bezier_ease` instead of calling the bridge; C++
 `extract_rim_glow` treats out-of-range neighbours as edge.
+
+## M4 UI wiring + native project exporter (this round)
+
+One complete path: import -> trim/split/reorder -> preview -> export with audio.
+
+| Surface | Status | Evidence |
+|---|---|---|
+| Timeline UI driven by Rust project core (native-first, Dart fallback) | REAL | `project_controller.dart`, `timeline_widget.dart`; trim handles, split, move left/right, ripple delete, undo/redo, 700 ms autosave + recovery |
+| TrimClip + SwapClipPositions ops (Rust + Dart mirror, invertible) | REAL | `cargo test --test test_timeline_ops` 15/15; `flutter test` 15/15 incl. controller ops + autosave-recovery tests |
+| Native MediaCodec project exporter (AAC audio, baked rotation, timestamps, progress, cancel) | REAL (code) / PENDING (device) | `MediaCodecProjectExporter.kt` + `exportProject`/`cancelExport` channel + events; emulator instrumented tests added, first CI run pending at time of writing |
+| Android emulator CI job (JNI load, split/trim w/ audio, silent clip, rotated clip, mixed resolutions) | PENDING first run | `emulator-export-tests` job, API 36 google_apis x86_64; verifies duration, resolution, video+audio tracks, A/V sync |
+| Release APKs split per ABI | PENDING first run | `release-split-apks` job uploads `app-release-*.apk` artifacts + step-summary sizes |
+| AI tools / curve editor / model registry UI | Labelled "Coming soon" | Panels render painted previews only; sheet disclaimers in `curve_editor.dart`, `ai_models.dart`, main.dart AI tools section |
+
+Emulator limits (stated honestly): software codecs only (no hardware
+encode/decode paths), host RAM/CPU instead of device limits, no real
+thermal/FPS behaviour. Emulator proves logic (tracks, timestamps, sync,
+rotation baking), not performance.
+
+Local verification this round: `cargo test` all suites green (78 tests),
+`flutter analyze --no-fatal-infos` 0 errors, `flutter test` 15/15.
+
+Next: confirm emulator + split-APK CI jobs green, record run link and APK
+sizes here. Device runtime (real hardware codecs, RAM/FPS) remains pending
+until a physical device is available.

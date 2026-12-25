@@ -2,60 +2,102 @@ package com.proeditor.pro_video_editor_app
 
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
+    @Volatile
+    private var eventSink: EventChannel.EventSink? = null
+
+    @Volatile
+    private var cancelRequested = false
+
+    @Volatile
+    private var exporting = false
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        EventChannel(flutterEngine.dartExecutor.binaryMessenger, "pro_video_editor/media_codec/events")
+            .setStreamHandler(object : EventChannel.StreamHandler {
+                override fun onListen(arguments: Any?, sink: EventChannel.EventSink?) {
+                    eventSink = sink
+                }
+
+                override fun onCancel(arguments: Any?) {
+                    eventSink = null
+                }
+            })
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "pro_video_editor/media_codec")
             .setMethodCallHandler { call, result ->
-                if (call.method == "exportVideo") {
-                    val sourcePath = call.argument<String>("sourcePath")
-                    val outputPath = call.argument<String>("outputPath")
-                    val width = call.argument<Int>("width")
-                    val height = call.argument<Int>("height")
-                    val tier = call.argument<Int>("tier") ?: 0
-                    val bitRate = call.argument<Int>("bitRate") ?: 8_000_000
-                    val frameRate = call.argument<Int>("frameRate") ?: 30
-                    if (sourcePath.isNullOrEmpty() || outputPath.isNullOrEmpty() || width == null || height == null) {
-                        result.error("EXPORT_INVALID_ARGS", "sourcePath, outputPath, width and height are required", null)
-                        return@setMethodCallHandler
-                    }
-                    Thread {
-                        try {
-                            val slotBytes = width.toLong() * height.toLong() * 4L
-                            val accountant = NativeFrameAccountant.create(tier, 4, slotBytes)
-                            val outcome = try {
-                                MediaCodecFrameExporter(
-                                    sourcePath = sourcePath,
+                when (call.method) {
+                    "exportProject" -> {
+                        val projectPath = call.argument<String>("projectPath")
+                        val outputPath = call.argument<String>("outputPath")
+                        val tier = call.argument<Int>("tier") ?: 0
+                        if (projectPath.isNullOrEmpty() || outputPath.isNullOrEmpty()) {
+                            result.error("EXPORT_INVALID_ARGS", "projectPath and outputPath are required", null)
+                            return@setMethodCallHandler
+                        }
+                        if (exporting) {
+                            result.error("EXPORT_IN_PROGRESS", "An export is already running.", null)
+                            return@setMethodCallHandler
+                        }
+                        exporting = true
+                        cancelRequested = false
+                        Thread {
+                            var accountant: NativeFrameAccountant? = null
+                            try {
+                                accountant = NativeFrameAccountant.create(tier, 4, 4L * 1024L * 1024L)
+                                val exporter = MediaCodecProjectExporter(
+                                    projectPath = projectPath,
                                     outputPath = outputPath,
                                     accountant = accountant,
-                                    width = width,
-                                    height = height,
-                                    bitRate = bitRate,
-                                    frameRate = frameRate
-                                ).export()
-                            } finally {
-                                accountant.close()
-                            }
-                            runOnUiThread {
-                                result.success(
-                                    mapOf(
-                                        "framesEncoded" to outcome.framesEncoded,
-                                        "framesDropped" to outcome.framesDropped,
-                                        "bytesWritten" to outcome.bytesWritten,
-                                        "durationUs" to outcome.durationUs
-                                    )
+                                    onProgress = { fraction, stage ->
+                                        runOnUiThread {
+                                            eventSink?.success(
+                                                mapOf<String, Any>(
+                                                    "fraction" to fraction.toDouble(),
+                                                    "stage" to stage
+                                                )
+                                            )
+                                        }
+                                    },
+                                    isCancelled = { cancelRequested }
                                 )
+                                val outcome = exporter.export()
+                                runOnUiThread {
+                                    result.success(
+                                        mapOf<String, Any>(
+                                            "framesEncoded" to outcome.framesEncoded,
+                                            "framesDropped" to outcome.framesDropped,
+                                            "bytesWritten" to outcome.bytesWritten,
+                                            "durationUs" to outcome.durationUs,
+                                            "hasAudio" to outcome.hasAudio
+                                        )
+                                    )
+                                }
+                            } catch (e: ExportCancelledException) {
+                                runOnUiThread {
+                                    result.error("EXPORT_CANCELLED", "Export cancelled.", null)
+                                }
+                            } catch (t: Throwable) {
+                                runOnUiThread {
+                                    result.error("EXPORT_FAILED", t.message ?: t.toString(), null)
+                                }
+                            } finally {
+                                try {
+                                    accountant?.close()
+                                } catch (_: Exception) {
+                                }
+                                exporting = false
                             }
-                        } catch (t: Throwable) {
-                            runOnUiThread {
-                                result.error("EXPORT_FAILED", t.message, null)
-                            }
-                        }
-                    }.start()
-                } else {
-                    result.notImplemented()
+                        }.start()
+                    }
+                    "cancelExport" -> {
+                        cancelRequested = true
+                        result.success(null)
+                    }
+                    else -> result.notImplemented()
                 }
             }
     }

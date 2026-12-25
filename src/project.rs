@@ -302,6 +302,20 @@ pub enum ProjectOp {
         next_before_in: Option<f64>,
         next_before_start_sec: Option<f64>,
     },
+    TrimClip {
+        clip_id: String,
+        before_in: f64,
+        before_out: f64,
+        before_start: f64,
+        after_in: f64,
+        after_out: f64,
+        after_start: f64,
+    },
+    SwapClipPositions {
+        track_id: String,
+        index_a: usize,
+        index_b: usize,
+    },
     AddMarker {
         index: usize,
         marker: Marker,
@@ -472,6 +486,8 @@ impl ProjectOp {
             ProjectOp::RollEdit { .. } => "roll edit",
             ProjectOp::SlipClip { .. } => "slip clip",
             ProjectOp::SlideClip { .. } => "slide clip",
+            ProjectOp::TrimClip { .. } => "trim clip",
+            ProjectOp::SwapClipPositions { .. } => "reorder clip",
             ProjectOp::AddMarker { .. } => "add marker",
             ProjectOp::RemoveMarker { .. } => "remove marker",
         }
@@ -610,6 +626,39 @@ impl ProjectOp {
                     return Err("slide start drift".to_string());
                 }
                 apply_slide(project, track_id, *index, *after_start_sec - *before_start_sec)?;
+            }
+            ProjectOp::TrimClip {
+                clip_id,
+                after_in,
+                after_out,
+                after_start,
+                ..
+            } => {
+                if *after_in < 0.0 || *after_out <= *after_in || *after_start < 0.0 {
+                    return Err("invalid trim range".to_string());
+                }
+                let clip = project.clip_mut(clip_id)?;
+                clip.in_sec = *after_in;
+                clip.out_sec = *after_out;
+                clip.start_sec = *after_start;
+            }
+            ProjectOp::SwapClipPositions {
+                track_id,
+                index_a,
+                index_b,
+            } => {
+                let track = project.track_mut(track_id)?;
+                if *index_a >= track.clips.len() || *index_b >= track.clips.len() {
+                    return Err("swap index out of range".to_string());
+                }
+                if index_a != index_b {
+                    let mut cursor = track.clips.first().map(|c| c.start_sec).unwrap_or(0.0);
+                    track.clips.swap(*index_a, *index_b);
+                    for clip in track.clips.iter_mut() {
+                        clip.start_sec = cursor;
+                        cursor += clip.duration_sec();
+                    }
+                }
             }
             ProjectOp::AddMarker { index, marker } => {
                 let index = (*index).min(project.markers.len());
@@ -791,6 +840,34 @@ impl ProjectOp {
                 project.recompute_duration();
                 Ok(())
             }
+            ProjectOp::TrimClip {
+                clip_id,
+                before_in,
+                before_out,
+                before_start,
+                after_in,
+                after_out,
+                after_start,
+            } => ProjectOp::TrimClip {
+                clip_id: clip_id.clone(),
+                before_in: *after_in,
+                before_out: *after_out,
+                before_start: *after_start,
+                after_in: *before_in,
+                after_out: *before_out,
+                after_start: *before_start,
+            }
+            .apply(project),
+            ProjectOp::SwapClipPositions {
+                track_id,
+                index_a,
+                index_b,
+            } => ProjectOp::SwapClipPositions {
+                track_id: track_id.clone(),
+                index_a: *index_a,
+                index_b: *index_b,
+            }
+            .apply(project),
             ProjectOp::AddMarker { marker, .. } => {
                 let pos = project
                     .markers

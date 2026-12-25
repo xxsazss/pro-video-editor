@@ -110,6 +110,10 @@ class _CurveEditorSheetState extends State<_CurveEditorSheet> {
               TextButton(onPressed: () => Navigator.pop(context), child: const Text('Done')),
             ],
           ),
+          const Text(
+            'Coming soon: this curve previews motion only and is not baked into exports yet.',
+            style: TextStyle(fontSize: 11, color: Colors.white54),
+          ),
           Container(
             height: 90,
             width: double.infinity,

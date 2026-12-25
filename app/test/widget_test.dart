@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pro_video_editor_app/curve_editor.dart';
@@ -5,6 +6,7 @@ import 'package:pro_video_editor_app/main.dart';
 import 'package:pro_video_editor_app/render_pipeline.dart';
 import 'package:pro_video_editor_app/timeline_widget.dart';
 import 'package:pro_video_editor_app/video_preview.dart';
+import 'package:pro_video_editor_app/project_controller.dart';
 
 /// Deterministic playback backend: no platform channels involved.
 class _FakeEngine implements PreviewEngine {
@@ -81,12 +83,15 @@ class _FakeEngine implements PreviewEngine {
 /// Simulates a device with no video plugin available.
 class _FailingEngine extends _FakeEngine {
   @override
-  Future<void> load(String source) async => throw Exception('plugin unavailable');
+  Future<void> load(String source) async =>
+      throw Exception('plugin unavailable');
 }
 
 void main() {
-  testWidgets('Fallback playback and Bezier Curve Editor work', (WidgetTester tester) async {
-    final VideoPreviewController controller = VideoPreviewController(engine: _FailingEngine());
+  testWidgets('Fallback playback and Bezier Curve Editor work',
+      (WidgetTester tester) async {
+    final VideoPreviewController controller =
+        VideoPreviewController(engine: _FailingEngine());
 
     await tester.pumpWidget(ProVideoEditorApp(videoController: controller));
     await tester.pumpAndSettle();
@@ -113,9 +118,11 @@ void main() {
     controller.dispose();
   });
 
-  testWidgets('Real video preview plays and drives the playhead', (WidgetTester tester) async {
+  testWidgets('Real video preview plays and drives the playhead',
+      (WidgetTester tester) async {
     final _FakeEngine engine = _FakeEngine();
-    final VideoPreviewController controller = VideoPreviewController(engine: engine);
+    final VideoPreviewController controller =
+        VideoPreviewController(engine: engine);
 
     await tester.pumpWidget(ProVideoEditorApp(videoController: controller));
     await tester.pumpAndSettle();
@@ -131,7 +138,8 @@ void main() {
     engine.tick(1.5);
     await tester.pump();
     expect(controller.positionSec, closeTo(1.5, 0.001));
-    expect(find.text('1.5s | KF:3'), findsOneWidget);
+    expect(find.textContaining('1.5s'), findsOneWidget);
+    expect(find.textContaining('KF:'), findsOneWidget);
 
     await tester.tap(find.text('Pause'));
     await tester.pump();
@@ -147,19 +155,55 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: MultiTrackTimeline(
+          body: ProjectTimeline(
+            project: DartProject.withSampleClip(),
             playheadSec: 0,
-            maxDurationSec: 4,
-            keyframes: const <double>[1],
             onSeek: (double sec) => sought = sec,
           ),
         ),
       ),
     );
 
-    await tester.tapAt(const Offset(120, 40));
+    await tester.tapAt(const Offset(240, 30));
     expect(sought, isNotNull);
-    expect(sought!, inInclusiveRange(0.0, 4.0));
+    expect(sought!, inInclusiveRange(0.0, 3.0));
+  });
+
+  testWidgets('Split button splits the selected clip at the playhead',
+      (WidgetTester tester) async {
+    final _FakeEngine engine = _FakeEngine();
+    final VideoPreviewController controller =
+        VideoPreviewController(engine: engine);
+    final ProjectController project = ProjectController(
+      storageDirectory: '${Directory.systemTemp.path}/pve_widget_split_test',
+    );
+    await project.init();
+
+    await tester.pumpWidget(
+      ProVideoEditorApp(
+          videoController: controller, projectController: project),
+    );
+    await tester.pumpAndSettle();
+
+    expect(project.project.tracks.first.clips.length, 1);
+    final Rect timelineRect = tester.getRect(find.byType(ProjectTimeline));
+    await tester.tapAt(Offset(
+      timelineRect.left + timelineRect.width * 0.6,
+      timelineRect.center.dy,
+    ));
+    await tester.pump();
+    await tester.tap(find.text('Split'));
+    await tester.pumpAndSettle();
+
+    expect(project.project.tracks.first.clips.length, 2);
+    expect(find.text('Undo'), findsOneWidget);
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect(project.project.tracks.first.clips.length, 1);
+
+    await tester.pumpWidget(const SizedBox());
+    controller.dispose();
+    project.dispose();
   });
 
   test('Device tier detection covers low- and high-end phones', () {

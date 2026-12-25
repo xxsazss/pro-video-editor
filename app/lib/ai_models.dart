@@ -39,6 +39,11 @@ void showAiModelsSheet(BuildContext context) {
             ],
           ),
           const SizedBox(height: 6),
+          const Text(
+            'Coming soon: no AI models are bundled or downloaded yet. This list is a roadmap, not installed features.',
+            style: TextStyle(fontSize: 11, color: Colors.amberAccent),
+          ),
+          const SizedBox(height: 6),
           ...inbuiltModels.map((m) => Padding(
             padding: const EdgeInsets.symmetric(vertical: 3),
             child: Row(
