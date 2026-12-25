@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'puppeteer_panel.dart';
@@ -15,7 +16,10 @@ import 'ai_models.dart';
 import 'curve_editor.dart';
 import 'video_preview.dart';
 
-void main() => runApp(const ProVideoEditorApp());
+void main() {
+  SemanticsBinding.instance.ensureSemantics();
+  runApp(const ProVideoEditorApp());
+}
 
 class ProVideoEditorApp extends StatelessWidget {
   const ProVideoEditorApp(

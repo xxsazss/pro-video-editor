@@ -1,0 +1,3 @@
+-dontwarn androidx.test.services.storage.internal.InternalTestStorage
+-dontwarn com.google.errorprone.annotations.**
+-dontwarn javax.lang.model.**
