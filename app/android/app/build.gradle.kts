@@ -13,6 +13,8 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    testBuildType = "release"
+
     defaultConfig {
         applicationId = "com.proeditor.pro_video_editor_app"
         minSdk = 24
@@ -43,4 +45,5 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test:runner:1.4.0")
+    androidTestImplementation("androidx.test.uiautomator:uiautomator:2.3.0")
 }

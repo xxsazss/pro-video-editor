@@ -199,12 +199,12 @@ jobs:
         with:
           flutter-version: '3.50.4'
           channel: stable
-      - name: Prepare Flutter Android project and build debug APK
+      - name: Prepare Flutter Android project and build release APK
         working-directory: app
         run: |
           export XDG_CONFIG_HOME=$HOME/.flutter_config
           flutter pub get
-          flutter build apk --debug --target-platform android-x64
+          flutter build apk --release --target-platform android-x64
       - name: Run instrumented export tests on emulator (API 36)
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -213,7 +213,7 @@ jobs:
           arch: x86_64
           profile: pixel_6
           script: |
-            cd app/android && ./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.proeditor.pro_video_editor_app.MediaCodecExportTest; ec=$?; find ../build -name "*.txt" -path "*androidTests*" -exec cat {} \; 2>/dev/null | head -300; exit $ec
+            cd app/android && ./gradlew :app:connectedReleaseAndroidTest; ec=$?; find ../build -name "*.txt" -path "*androidTests*" -exec cat {} \; 2>/dev/null | head -300; exit $ec
       - name: Upload instrumented test reports
         if: always()
         uses: actions/upload-artifact@v4
