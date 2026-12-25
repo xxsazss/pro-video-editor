@@ -934,7 +934,7 @@ class MediaCodecProjectExporter(
                 drainEncoder(false)
             }
 
-            val audioEndUs = usable.maxOf { it.first.outUs }
+            val audioEndUs = spec.audioSegments.maxOf { it.outUs }
             val fedEndUs = ptsForFrame(totalFramesFed)
             if (audioEndUs > fedEndUs) {
                 val missing = (audioEndUs - fedEndUs) * sampleRate / 1_000_000L
