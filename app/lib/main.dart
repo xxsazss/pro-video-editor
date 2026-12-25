@@ -17,6 +17,7 @@ import 'curve_editor.dart';
 import 'video_preview.dart';
 
 void main() {
+  WidgetsFlutterBinding.ensureInitialized();
   SemanticsBinding.instance.ensureSemantics();
   runApp(const ProVideoEditorApp());
 }
