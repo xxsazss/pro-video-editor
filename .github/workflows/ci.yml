@@ -2,6 +2,8 @@ name: Fast 4-Lang Pro Editor CI
 
 on:
   push:
+    branches: [ main, arch/memory-governor-project-core, step-12-real-video-preview ]
+  pull_request:
     branches: [ main ]
   workflow_dispatch:
 
@@ -10,17 +12,23 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
       - name: Run Rust Core Tests
-        run: cargo test --verbose
+        run: cargo test
 
   test-cpp-native:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Build & Test C++ Roto + Outpaint
+      - name: Build and test C++ roto, outpaint and native FFI
         run: |
           g++ -std=c++17 -O2 native/roto_refine.cpp native/test_roto.cpp -o test_roto && ./test_roto
           g++ -std=c++17 -O2 native/outpaint_fill.cpp native/test_outpaint.cpp -o test_outpaint && ./test_outpaint
+          g++ -std=c++17 -O2 native/roto_refine.cpp native/outpaint_fill.cpp native/pro_native_ffi.cpp native/test_native_ffi.cpp -o test_native_ffi && ./test_native_ffi
+          cmake -S native -B build/native-host -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/native-host
+          test -s build/native-host/libpro_native.so
+          nm -D build/native-host/libpro_native.so | grep -E "pro_roto_refine|pro_roto_rim_glow|pro_outpaint_mirror"
 
   test-python-ai:
     runs-on: ubuntu-latest
@@ -36,22 +44,107 @@ jobs:
 
   test-flutter-app:
     runs-on: ubuntu-latest
+    env:
+      PVE_NATIVE_LIB: ${{ github.workspace }}/target/debug/libpro_video_core.so
     steps:
       - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build host Rust library for FFI tests
+        run: |
+          cargo build
+          test -s target/debug/libpro_video_core.so
       - uses: subosito/flutter-action@v2
         with:
           channel: 'stable'
-      - name: Run Flutter Widget Tests
+          cache: true
+      - name: Run Flutter analyze and tests against the real Rust library
         working-directory: app
         run: |
           flutter pub get
           flutter analyze --no-fatal-infos
           flutter test
-      - name: Build Debug APK (Manual Only)
-        if: github.event_name == 'workflow_dispatch'
+
+  build-android-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0 ndk;28.2.13676358 cmake;3.22.1'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-ndk
+      - name: Build Rust core for arm64-v8a and armeabi-v7a
+        run: |
+          cargo ndk -t arm64-v8a -t armeabi-v7a -o app/android/app/src/main/jniLibs build --release
+          ls -lh app/android/app/src/main/jniLibs/arm64-v8a/libpro_video_core.so
+          ls -lh app/android/app/src/main/jniLibs/armeabi-v7a/libpro_video_core.so
+      - name: Build C++ native library for arm64-v8a and armeabi-v7a
+        run: |
+          NDK_RESOLVED="${ANDROID_NDK_HOME:-$ANDROID_HOME/ndk/28.2.13676358}"
+          echo "NDK: $NDK_RESOLVED"
+          for abi in arm64-v8a armeabi-v7a; do
+            cmake -S native -B "build/native-$abi" -DCMAKE_TOOLCHAIN_FILE="$NDK_RESOLVED/build/cmake/android.toolchain.cmake" -DANDROID_ABI=$abi -DANDROID_PLATFORM=android-24 -DCMAKE_BUILD_TYPE=Release
+            cmake --build "build/native-$abi"
+            cp "build/native-$abi/libpro_native.so" "app/android/app/src/main/jniLibs/$abi/libpro_native.so"
+          done
+      - name: Verify Android native libraries and exported symbols
+        run: |
+          NDK_RESOLVED="${ANDROID_NDK_HOME:-$ANDROID_HOME/ndk/28.2.13676358}"
+          LLVM_NM="$NDK_RESOLVED/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm"
+          for abi in arm64-v8a armeabi-v7a; do
+            for lib in libpro_video_core.so libpro_native.so; do
+              path="app/android/app/src/main/jniLibs/$abi/$lib"
+              test -s "$path"
+              ls -lh "$path"
+            done
+            "$LLVM_NM" -D --defined-only "app/android/app/src/main/jniLibs/$abi/libpro_video_core.so" | grep -E "pro_memory_new|pro_frame_pool_new|pro_project_save|pro_history_apply|Java_com_proeditor_pro_1video_1editor_1app_NativeCore_nativeGovernorNew"
+            "$LLVM_NM" -D --defined-only "app/android/app/src/main/jniLibs/$abi/libpro_native.so" | grep -E "pro_roto_refine|pro_roto_rim_glow|pro_outpaint_mirror"
+          done
+      - name: Resolve Flutter packages
+        working-directory: app
+        run: flutter pub get
+      - name: Run Android JVM unit tests
+        run: |
+          FLUTTER_ROOT="$(dirname "$(dirname "$(command -v flutter)")")"
+          printf 'sdk.dir=%s\nflutter.sdk=%s\n' "$ANDROID_HOME" "$FLUTTER_ROOT" > app/android/local.properties
+          cd app/android && ./gradlew :app:testDebugUnitTest --stacktrace
+      - name: Build debug APK
+        working-directory: app
+        run: flutter build apk --debug
+      - name: Verify APK contains every native library
         working-directory: app
         run: |
-          flutter create --platforms=android --org com.proeditor --project-name pro_video_editor_app ../_tmp_app
-          cp -r ../_tmp_app/android ./android
-          rm -rf ../_tmp_app
-          flutter build apk --debug
+          APK_PATH="build/app/outputs/flutter-apk/app-debug.apk"
+          test -s "$APK_PATH"
+          unzip -l "$APK_PATH"
+          for abi in arm64-v8a armeabi-v7a; do
+            for lib in libpro_video_core.so libpro_native.so; do
+              entry="lib/$abi/$lib"
+              if ! unzip -l "$APK_PATH" | grep -q "$entry"; then
+                echo "MISSING FROM APK: $entry"
+                exit 1
+              fi
+              echo "APK Contains: $entry"
+            done
+          done
+          ls -lh "$APK_PATH"
+          echo "APK_SIZE_BYTES=$(stat -c%s "$APK_PATH")"
+          sha256sum "$APK_PATH"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-debug-apk
+          path: app/build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error

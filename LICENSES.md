@@ -57,6 +57,7 @@ dependencies: none; the AI registry is standard library only.
 | imageio-ffmpeg | 0.8.2 | BSD-2-Clause | local sample-clip generation only, never bundled |
 | ImageIO | 2.37.3 | BSD-2-Clause | transitive of imageio-ffmpeg |
 | cargo-ndk | CI-pinned | MIT/Apache-2.0 | Android native build in CI |
+| JUnit | 4.13.2 | EPL-1.0 | Android JVM unit tests in CI only, never shipped in the APK |
 
 ## Model weights
 

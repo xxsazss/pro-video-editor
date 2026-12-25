@@ -17,12 +17,16 @@ rustc 1.85.1, g++ 14.2.0, Python 3.13.18, pytest 9.0.3):
 
 | Suite | Command | Result |
 |---|---|---|
-| Rust | `cargo test` | 56 passed (21 lib/FFI + 9 memory + 6 pool + 20 project) |
+| Rust | `cargo test` | 75 passed (21 lib/FFI + 9 memory + 6 pool + 20 project + 7 stream + 12 timeline ops) |
+| Rust streaming | `cargo test --test test_stream` | 10000-frame recycle, peak memory flat vs clip length, budget-denial and error release (see `src/stream.rs`) |
+| C++ native FFI | `g++ ... native/test_native_ffi.cpp` + host CMake | all passed; `libpro_native.so` exports `pro_roto_refine`, `pro_roto_rim_glow`, `pro_outpaint_mirror` |
 | Rust | `cargo build` | ok, produces `target/debug/libpro_video_core.so` |
 | C++ roto | `g++ -std=c++17 -O2 native/roto_refine.cpp native/test_roto.cpp -o t && ./t` | 3/3 passed |
 | C++ outpaint | `g++ -std=c++17 -O2 native/outpaint_fill.cpp native/test_outpaint.cpp -o t && ./t` | all passed |
 | Python | `python3 -m pytest -q` | 13 passed |
-| Flutter | `flutter test` | 11 passed (6 widget + 5 native-bridge FFI against the host-built `libpro_video_core.so`) |
+| Flutter | `flutter test` | 11 passed (6 widget + 5 native-bridge FFI against the host-built `libpro_video_core.so`); with the library removed the 5 FFI tests fail by design (exit 1) instead of skipping |
+| Android JVM unit tests | `./gradlew :app:testDebugUnitTest` (CI) | pending first CI run |
+| APK | `flutter build apk --debug` + `unzip -l` verification (CI) | pending first CI run |
 | Flutter | `flutter analyze --no-fatal-infos` | 0 errors (17 pre-existing deprecation infos, none in new code) |
 | APK | `flutter build apk` | **not run** (no Android SDK in sandbox) |
 
@@ -32,16 +36,16 @@ rustc 1.85.1, g++ 14.2.0, Python 3.13.18, pytest 9.0.3):
 |---|---|---|
 | R1 | Offline-first Android video editor | partial |
 | R2 | Fast on low-RAM phones | partial (governor + budgets in Rust, device performance unmeasured) |
-| R3 | Flutter is UI only; decode/render/AI in Rust/C++ over FFI, off the UI thread | missing |
-| R4 | MediaCodec decode/encode, OpenGL ES effects, zero-copy surfaces | missing |
-| R5 | Fixed-size frame pools, never hold a whole clip in RAM | core REAL (`src/pool.rs`, generation-stamped handles); decode pipeline not yet routed through it |
+| R3 | Flutter is UI only; decode/render/AI in Rust/C++ over FFI, off the UI thread | partial (Rust/C++ core over Dart FFI + JNI; MediaCodec pipeline in Kotlin; Flutter preview still uses `video_player` until the platform-view wiring lands) |
+| R4 | MediaCodec decode/encode, OpenGL ES effects, zero-copy surfaces | partial (`MediaCodecPreviewPlayer` decode-to-Surface and `MediaCodecFrameExporter` decode-to-encode-surface-to-muxer implemented in Kotlin, frame lifetimes charged to the Rust governor/pool via JNI; device runtime **unmeasured**, OpenGL ES effects still missing) |
+| R5 | Fixed-size frame pools, never hold a whole clip in RAM | REAL core + Kotlin accounting (`src/stream.rs`, JNI leases, JVM fake-accountant tests in CI); device runtime pending CI/first device |
 | R6 | Proxy editing (360p/480p preview, originals for export) | partial (quality enum + `proxy_path` field exist; no proxy generation yet) |
 | R7 | Central memory governor (per-tier budgets, one model at a time, unload, memory pressure) | core REAL (`src/memory.rs` + FFI + Dart bridge, host/FFI tests pass) |
 | R8 | 2 GB phone: app peak < 350 MB, AI job peak < 500 MB | budgets encoded as constants; device values **unmeasured** |
 | R9 | Pro editing features 1-9 (see below) | mostly missing |
 | R10 | On-device AI downloaded on demand, never bundled | missing |
 | R11 | License register (LICENSES.md) | this milestone |
-| R12 | APK with all native libraries built in CI | missing |
+| R12 | APK with all native libraries built in CI | in progress (CI job builds Rust + C++ for arm64-v8a/armeabi-v7a, packages via jniLibs, verifies with `unzip -l`; awaiting first green run) |
 | R13 | No secrets in files/logs | enforced |
 
 ## Feature audit
@@ -87,7 +91,7 @@ Legend: **REAL** = implemented and exercised by a host test or real plugin call.
 | # | Feature | State | Evidence |
 |---|---|---|---|
 | 1 | Non-destructive project format, unlimited undo/redo, autosave, crash recovery | REAL core (M2) | `src/project.rs` (`ProjectOp` apply/invert, `ProjectHistory`, `ProjectStore` atomic save/autosave/recover), FFI in `src/ffi.rs`, Dart bridge in `app/lib/native_bridge.dart`; editor UI not yet wired to it (M3/M4) |
-| 2 | Multi-track timeline (video/audio/text/stickers), ripple/roll/slip/slide/split/snap/markers | MISSING | only a painted 3-lane widget |
+| 2 | Multi-track timeline (video/audio/text/stickers), ripple/roll/slip/slide/split/snap/markers | REAL core (M4) | `src/project.rs`: `RippleDeleteClip`, `RippleTrimClip`, `RollEdit`, `SlipClip`, `SlideClip`, `AddMarker`/`RemoveMarker`, `snap_time`; all invertible with undo/redo, 12 tests incl. FFI history; timeline widget not yet driven by this model (UI pending) |
 | 3 | Keyframes for every parameter, speed ramping, reverse, freeze frame | MISSING | single easing preset, `List<double>` of times |
 | 4 | Color: curves, wheels, HSL, LUT, scopes | MISSING | none |
 | 5 | Transitions, blend modes, masks, chroma key, PiP | MISSING | none |
@@ -100,8 +104,8 @@ Legend: **REAL** = implemented and exercised by a host test or real plugin call.
 
 | Requirement | State | Evidence |
 |---|---|---|
-| Flutter UI only; decode/render/AI off the UI thread in Rust/C++ | MISSING | Dart owns playback via `video_player`; Rust/C++ are never called except `pro_validate_segment` |
-| MediaCodec decode/encode | MISSING | no platform channel, no JNI, no NDK build |
+| Flutter UI only; decode/render/AI off the UI thread in Rust/C++ | PARTIAL | Dart preview still `video_player`; Rust core reachable from Dart FFI and from Kotlin MediaCodec via JNI (`src/jni.rs`, `NativeCore.kt`); MediaCodec decode loop runs on its own thread |
+| MediaCodec decode/encode | PARTIAL (compile verification pending CI) | `MediaCodecPipeline.kt`: preview decode-to-Surface player and video export decode-to-encode-to-muxer, both charging every frame lifetime to the Rust governor/pool; export entry point via MethodChannel `pro_video_editor/media_codec`; device behaviour untested |
 | OpenGL ES effects, zero-copy surfaces | MISSING | none |
 | Fixed-size frame pools | REAL core | `src/pool.rs`; stale-handle rejection tested in Rust and through Dart FFI |
 | Proxy editing | PARTIAL | `PreviewQuality` (Proxy360/Proxy480/Full) + clip `proxy_path`; no proxy encoder yet |
@@ -143,8 +147,8 @@ Legend: **REAL** = implemented and exercised by a host test or real plugin call.
 |---|---|---|
 | M1 | Audit, PROGRESS.md, LICENSES.md | done |
 | M2 | Memory governor, frame pool, project format, undo/redo, autosave + crash recovery (feature 1) | done (Rust core + FFI + Dart bridge + tests; see verification log) |
-| M3 | FFI surface + Dart bridge for M2; Android native libs in CI | in progress (FFI + Dart bridge done; CI Android native build pending) |
-| M4 | Multi-track timeline model + edit ops (feature 2) | pending |
+| M3 | FFI surface + Dart bridge for M2; Android native libs in CI; MediaCodec routing through pool/governor | in progress (FFI + Dart bridge done and fail-if-missing in CI; Android native CI job written, awaiting green run; MediaCodec native code written, device runtime pending) |
+| M4 | Multi-track timeline model + edit ops (feature 2) | core done (Rust ops + snap + markers + tests); timeline UI wiring pending |
 | M5 | Keyframes/bezier/speed ramp/reverse/freeze (feature 3) | pending |
 | M6 | Color (feature 4) | pending |
 | M7 | Transitions/blend/masks/chroma key/PiP (feature 5) | pending |
@@ -164,18 +168,19 @@ Legend: **REAL** = implemented and exercised by a host test or real plugin call.
 
 ## Next step
 
-M3 remainder: build the Rust core for Android in CI (cargo-ndk), package
-`libpro_video_core.so` into the APK, commit the generated `app/android`
-platform directory, and trigger a CI APK build. Then M4: multi-track timeline
-model and edit ops (ripple/roll/slip/slide/split/snap/markers) on top of the
-M2 project format, with the editor UI wired to the Dart bridge.
+M3 verification: first green CI run of `build-android-apk` (Rust + C++ for
+arm64-v8a/armeabi-v7a via cargo-ndk + CMake, `unzip -l` APK verification,
+Android JVM unit tests) plus the `testDebugUnitTest` result for the Kotlin
+frame-accounting tests. MediaCodec preview/export device behaviour stays
+**pending** until run on hardware; Flutter preview still uses `video_player`
+until a platform-view Surface is wired. Then M4 UI: drive the timeline widget
+from the Rust project model through the Dart bridge.
 
 M2 defects found by its own new tests and fixed in the same milestone:
 `FramePool::clear` did not invalidate outstanding handles (stale handle could
 alias a new frame); `ProjectHistory::undo/redo` dropped the op when inversion
 failed (now transactional: history is unchanged on failure).
 
-Known pre-existing defects still open (not M2 regressions): Dart `EasingPreset`
+Known pre-existing defects still open (not M2/M3 regressions): Dart `EasingPreset`
 duplicates Rust `cubic_bezier_ease` instead of calling the bridge; C++
-`extract_rim_glow` treats out-of-range neighbours as edge; CI APK step runs
-only on `workflow_dispatch` and never builds the Rust `.so` (M3).
+`extract_rim_glow` treats out-of-range neighbours as edge.

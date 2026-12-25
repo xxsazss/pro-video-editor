@@ -60,20 +60,43 @@ typedef _HistStepDart = int Function(
 
 const int _projectBufferBytes = 4 * 1024 * 1024;
 
-DynamicLibrary? _openCoreLibrary() {
+String _libraryFileName() {
+  if (Platform.isMacOS) return 'libpro_video_core.dylib';
+  return 'libpro_video_core.so';
+}
+
+List<String> _candidatePaths() {
+  final String fileName = _libraryFileName();
   final List<String> candidates = <String>[];
-  if (Platform.isAndroid) {
-    candidates.add('libpro_video_core.so');
-  } else if (Platform.isLinux) {
-    candidates.add('libpro_video_core.so');
-    candidates.add('../target/debug/libpro_video_core.so');
-    candidates.add('../target/release/libpro_video_core.so');
-    candidates.add('target/debug/libpro_video_core.so');
-  } else if (Platform.isMacOS) {
-    candidates.add('libpro_video_core.dylib');
-    candidates.add('../target/debug/libpro_video_core.dylib');
+  final String? override = Platform.environment['PVE_NATIVE_LIB'];
+  if (override != null && override.isNotEmpty) {
+    candidates.add(override);
   }
-  for (final String path in candidates) {
+  if (Platform.isAndroid) {
+    candidates.add(fileName);
+    return candidates;
+  }
+  final String? ldPath = Platform.environment['LD_LIBRARY_PATH'];
+  if (ldPath != null) {
+    for (final String dir in ldPath.split(':')) {
+      if (dir.isNotEmpty) candidates.add('$dir/$fileName');
+    }
+  }
+  candidates.add(fileName);
+  Directory dir = Directory.current;
+  for (int depth = 0; depth < 6; depth++) {
+    candidates.add('${dir.path}/target/debug/$fileName');
+    candidates.add('${dir.path}/target/release/$fileName');
+    candidates.add('${dir.path}/$fileName');
+    final Directory? parent = dir.parent.existsSync() ? dir.parent : null;
+    if (parent == null || parent.path == dir.path) break;
+    dir = parent;
+  }
+  return candidates;
+}
+
+DynamicLibrary? _openCoreLibrary() {
+  for (final String path in _candidatePaths()) {
     try {
       return DynamicLibrary.open(path);
     } catch (_) {}
@@ -135,6 +158,8 @@ String? _runOutBuffer(int Function(Pointer<Uint8>, int) call) {
 }
 
 class NativeCoreBridge {
+  static bool get isAvailable => _CoreLib.isAvailable;
+
   static bool isValidSegment(double startSec, double durationSec) {
     final _ValidateDart? fn = _CoreLib.lookup((lib) =>
         lib.lookupFunction<_ValidateNative, _ValidateDart>(

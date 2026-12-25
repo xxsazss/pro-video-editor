@@ -3,9 +3,11 @@ use std::f64::consts::PI;
 pub mod audio_dsp;
 pub mod ffi;
 pub mod foley_engine;
+pub mod jni;
 pub mod memory;
 pub mod pool;
 pub mod project;
+pub mod stream;
 pub mod timeline;
 
 #[derive(Debug, Clone, PartialEq)]

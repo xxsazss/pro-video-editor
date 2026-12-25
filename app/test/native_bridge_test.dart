@@ -9,11 +9,19 @@ const String _projectJson =
 const String _addTrackOp =
     '{"AddTrack":{"index":0,"track":{"id":"t3","kind":"Video","name":"V3","muted":false,"locked":false,"clips":[]}}}';
 
+void _requireNativeCore() {
+  expect(
+    NativeCoreBridge.isAvailable,
+    isTrue,
+    reason: 'libpro_video_core not loaded. Build it first with `cargo build` '
+        'at the repo root, or set PVE_NATIVE_LIB to its path. The FFI tests '
+        'must fail, never skip, when the library is missing.',
+  );
+}
+
 void main() {
-  test('native bridge is exercised only when the core library is present', () {
-    if (!NativeMemoryGovernor.isAvailable) {
-      return;
-    }
+  test('native bridge loads the Rust core library', () {
+    _requireNativeCore();
     expect(NativeCoreBridge.schemaVersion(), 1);
     expect(NativeCoreBridge.bezierEase(0.0, 0.42, 0.58), closeTo(0.0, 1e-9));
     expect(NativeCoreBridge.bezierEase(1.0, 0.42, 0.58), closeTo(1.0, 1e-9));
@@ -22,9 +30,7 @@ void main() {
   });
 
   test('memory governor enforces budget and single resident model', () {
-    if (!NativeMemoryGovernor.isAvailable) {
-      return;
-    }
+    _requireNativeCore();
     final NativeMemoryGovernor governor = NativeMemoryGovernor.low();
     try {
       expect(governor.budgetAppPeakBytes(), 350 * 1024 * 1024);
@@ -46,9 +52,7 @@ void main() {
   });
 
   test('frame pool rejects stale handles through FFI', () {
-    if (!NativeFramePool.isAvailable) {
-      return;
-    }
+    _requireNativeCore();
     final NativeFramePool pool = NativeFramePool(1, 512);
     try {
       final int? first = pool.acquire();
@@ -66,9 +70,7 @@ void main() {
   });
 
   test('project history applies and undoes ops through FFI', () {
-    if (!NativeProjectHistory.isAvailable) {
-      return;
-    }
+    _requireNativeCore();
     final NativeProjectHistory history = NativeProjectHistory.unlimited();
     try {
       final String? applied = history.apply(_projectJson, _addTrackOp);
@@ -87,9 +89,7 @@ void main() {
   });
 
   test('project save and load roundtrip through FFI', () async {
-    if (!NativeProjectHistory.isAvailable) {
-      return;
-    }
+    _requireNativeCore();
     final Directory dir = await Directory.systemTemp.createTemp('pve_bridge_');
     try {
       final String path = '${dir.path}/project.pve.json';

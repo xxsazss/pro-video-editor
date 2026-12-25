@@ -268,6 +268,190 @@ pub enum ProjectOp {
         index: usize,
         keyframe: Keyframe,
     },
+    RippleDeleteClip {
+        track_id: String,
+        index: usize,
+        clip: Clip,
+    },
+    RippleTrimClip {
+        clip_id: String,
+        before_in: f64,
+        before_out: f64,
+        after_in: f64,
+        after_out: f64,
+    },
+    RollEdit {
+        track_id: String,
+        left_index: usize,
+        before_boundary_sec: f64,
+        after_boundary_sec: f64,
+    },
+    SlipClip {
+        clip_id: String,
+        before_in: f64,
+        before_out: f64,
+        after_in: f64,
+        after_out: f64,
+    },
+    SlideClip {
+        track_id: String,
+        index: usize,
+        before_start_sec: f64,
+        after_start_sec: f64,
+        prev_before_out: Option<f64>,
+        next_before_in: Option<f64>,
+        next_before_start_sec: Option<f64>,
+    },
+    AddMarker {
+        index: usize,
+        marker: Marker,
+    },
+    RemoveMarker {
+        index: usize,
+        marker: Marker,
+    },
+}
+
+const EPS: f64 = 1e-6;
+
+fn timeline_speed(clip: &Clip) -> Result<f64, String> {
+    if clip.reversed || clip.frozen || clip.speed <= 0.0 {
+        return Err("timeline edit requires a forward, unfrozen clip with positive speed".to_string());
+    }
+    Ok(clip.speed)
+}
+
+fn apply_roll(project: &mut Project, track_id: &str, left_index: usize, delta: f64) -> Result<(), String> {
+    let track = project.track_mut(track_id)?;
+    if left_index + 1 >= track.clips.len() {
+        return Err("roll edit needs two adjacent clips".to_string());
+    }
+    let left_speed = timeline_speed(&track.clips[left_index])?;
+    let right_speed = timeline_speed(&track.clips[left_index + 1])?;
+    let (left_in, left_out, right_in, right_out, right_start, left_end) = {
+        let left = &track.clips[left_index];
+        let right = &track.clips[left_index + 1];
+        (left.in_sec, left.out_sec, right.in_sec, right.out_sec, right.start_sec, left.end_sec())
+    };
+    if (right_start - left_end).abs() > EPS {
+        return Err("roll edit requires contiguous clips".to_string());
+    }
+    let new_left_out = left_out + delta * left_speed;
+    let new_right_in = right_in + delta * right_speed;
+    let new_right_start = right_start + delta;
+    if new_left_out <= left_in || new_right_in < 0.0 || new_right_in >= right_out || new_right_start < 0.0 {
+        return Err("roll edit would create an invalid clip range".to_string());
+    }
+    track.clips[left_index].out_sec = new_left_out;
+    let right = &mut track.clips[left_index + 1];
+    right.in_sec = new_right_in;
+    right.start_sec = new_right_start;
+    Ok(())
+}
+
+fn apply_slide(project: &mut Project, track_id: &str, index: usize, delta: f64) -> Result<(), String> {
+    let track = project.track_mut(track_id)?;
+    if index >= track.clips.len() {
+        return Err("slide index out of range".to_string());
+    }
+    timeline_speed(&track.clips[index])?;
+    let clip_start = track.clips[index].start_sec;
+    let clip_end = track.clips[index].end_sec();
+    let new_start = clip_start + delta;
+    if new_start < 0.0 {
+        return Err("slide would move clip before timeline start".to_string());
+    }
+    let mut new_prev_out: Option<f64> = None;
+    if index > 0 {
+        let prev = &track.clips[index - 1];
+        let prev_speed = timeline_speed(prev)?;
+        if (prev.end_sec() - clip_start).abs() > EPS {
+            return Err("slide requires contiguous previous clip".to_string());
+        }
+        let value = prev.out_sec + delta * prev_speed;
+        if value <= prev.in_sec {
+            return Err("slide would invalidate previous clip".to_string());
+        }
+        new_prev_out = Some(value);
+    }
+    let mut new_next_in: Option<f64> = None;
+    let mut new_next_start: Option<f64> = None;
+    if index + 1 < track.clips.len() {
+        let next = &track.clips[index + 1];
+        let next_speed = timeline_speed(next)?;
+        if (next.start_sec - clip_end).abs() > EPS {
+            return Err("slide requires contiguous next clip".to_string());
+        }
+        let value_in = next.in_sec + delta * next_speed;
+        if value_in < 0.0 || value_in >= next.out_sec {
+            return Err("slide would invalidate next clip".to_string());
+        }
+        new_next_in = Some(value_in);
+        new_next_start = Some(next.start_sec + delta);
+    }
+    if let Some(value) = new_prev_out {
+        track.clips[index - 1].out_sec = value;
+    }
+    track.clips[index].start_sec = new_start;
+    if let (Some(value_in), Some(value_start)) = (new_next_in, new_next_start) {
+        let next = &mut track.clips[index + 1];
+        next.in_sec = value_in;
+        next.start_sec = value_start;
+    }
+    Ok(())
+}
+
+fn apply_ripple_trim(project: &mut Project, clip_id: &str, new_in: f64, new_out: f64) -> Result<(), String> {
+    if new_in < 0.0 || new_out <= new_in {
+        return Err("invalid clip range".to_string());
+    }
+    let (track_index, clip_index) = project
+        .clip_location(clip_id)
+        .ok_or_else(|| format!("clip not found: {clip_id}"))?;
+    timeline_speed(&project.tracks[track_index].clips[clip_index])?;
+    let old_duration = project.tracks[track_index].clips[clip_index].duration_sec();
+    let clip = &mut project.tracks[track_index].clips[clip_index];
+    clip.in_sec = new_in;
+    clip.out_sec = new_out;
+    let new_duration = clip.duration_sec();
+    let delta = new_duration - old_duration;
+    for following in &project.tracks[track_index].clips[clip_index + 1..] {
+        if following.start_sec + delta < 0.0 {
+            return Err("ripple trim would move a clip before timeline start".to_string());
+        }
+    }
+    let track = &mut project.tracks[track_index];
+    for following in &mut track.clips[clip_index + 1..] {
+        following.start_sec += delta;
+    }
+    Ok(())
+}
+
+pub fn snap_time(project: &Project, time_sec: f64, threshold_sec: f64) -> f64 {
+    if threshold_sec <= 0.0 {
+        return time_sec;
+    }
+    let mut best = time_sec;
+    let mut best_distance = threshold_sec;
+    for marker in &project.markers {
+        let distance = (marker.time_sec - time_sec).abs();
+        if distance <= best_distance {
+            best = marker.time_sec;
+            best_distance = distance;
+        }
+    }
+    for track in &project.tracks {
+        for clip in &track.clips {
+            for candidate in [clip.start_sec, clip.end_sec()] {
+                let distance = (candidate - time_sec).abs();
+                if distance <= best_distance {
+                    best = candidate;
+                    best_distance = distance;
+                }
+            }
+        }
+    }
+    best
 }
 
 impl ProjectOp {
@@ -283,6 +467,13 @@ impl ProjectOp {
             ProjectOp::SetClipSpeed { .. } => "speed change",
             ProjectOp::AddKeyframe { .. } => "add keyframe",
             ProjectOp::RemoveKeyframe { .. } => "remove keyframe",
+            ProjectOp::RippleDeleteClip { .. } => "ripple delete clip",
+            ProjectOp::RippleTrimClip { .. } => "ripple trim clip",
+            ProjectOp::RollEdit { .. } => "roll edit",
+            ProjectOp::SlipClip { .. } => "slip clip",
+            ProjectOp::SlideClip { .. } => "slide clip",
+            ProjectOp::AddMarker { .. } => "add marker",
+            ProjectOp::RemoveMarker { .. } => "remove marker",
         }
     }
 
@@ -363,6 +554,72 @@ impl ProjectOp {
                     return Err("keyframe index drift".to_string());
                 }
                 clip.keyframes.remove(*index);
+            }
+            ProjectOp::RippleDeleteClip { track_id, index, clip } => {
+                let track = project.track_mut(track_id)?;
+                if *index >= track.clips.len() || track.clips[*index].id != clip.id {
+                    return Err("clip index drift".to_string());
+                }
+                let duration = track.clips[*index].duration_sec();
+                track.clips.remove(*index);
+                for following in &mut track.clips[*index..] {
+                    following.start_sec -= duration;
+                }
+            }
+            ProjectOp::RippleTrimClip { clip_id, after_in, after_out, .. } => {
+                apply_ripple_trim(project, clip_id, *after_in, *after_out)?;
+            }
+            ProjectOp::RollEdit {
+                track_id,
+                left_index,
+                before_boundary_sec,
+                after_boundary_sec,
+            } => {
+                let track = project.track(track_id).ok_or_else(|| format!("track not found: {track_id}"))?;
+                if *left_index >= track.clips.len() || (track.clips[*left_index].end_sec() - *before_boundary_sec).abs() > EPS {
+                    return Err("roll boundary drift".to_string());
+                }
+                apply_roll(project, track_id, *left_index, *after_boundary_sec - *before_boundary_sec)?;
+            }
+            ProjectOp::SlipClip {
+                clip_id,
+                before_in,
+                before_out,
+                after_in,
+                after_out,
+            } => {
+                if *after_in < 0.0 || *after_out <= *after_in {
+                    return Err("invalid slip range".to_string());
+                }
+                if ((*after_out - *after_in) - (*before_out - *before_in)).abs() > EPS {
+                    return Err("slip must preserve clip duration".to_string());
+                }
+                let clip = project.clip_mut(clip_id)?;
+                clip.in_sec = *after_in;
+                clip.out_sec = *after_out;
+            }
+            ProjectOp::SlideClip {
+                track_id,
+                index,
+                before_start_sec,
+                after_start_sec,
+                ..
+            } => {
+                let track = project.track(track_id).ok_or_else(|| format!("track not found: {track_id}"))?;
+                if *index >= track.clips.len() || (track.clips[*index].start_sec - *before_start_sec).abs() > EPS {
+                    return Err("slide start drift".to_string());
+                }
+                apply_slide(project, track_id, *index, *after_start_sec - *before_start_sec)?;
+            }
+            ProjectOp::AddMarker { index, marker } => {
+                let index = (*index).min(project.markers.len());
+                project.markers.insert(index, marker.clone());
+            }
+            ProjectOp::RemoveMarker { index, marker } => {
+                if *index >= project.markers.len() || project.markers[*index] != *marker {
+                    return Err("marker index drift".to_string());
+                }
+                project.markers.remove(*index);
             }
         }
         project.recompute_duration();
@@ -454,6 +711,99 @@ impl ProjectOp {
             ProjectOp::RemoveKeyframe { clip_id, keyframe, .. } => ProjectOp::AddKeyframe {
                 clip_id: clip_id.clone(),
                 keyframe: keyframe.clone(),
+            }
+            .apply(project),
+            ProjectOp::RippleDeleteClip { track_id, index, clip } => {
+                let track = project.track_mut(track_id)?;
+                let at = (*index).min(track.clips.len());
+                let duration = clip.duration_sec();
+                for following in &mut track.clips[at..] {
+                    following.start_sec += duration;
+                }
+                track.clips.insert(at, clip.clone());
+                project.recompute_duration();
+                Ok(())
+            }
+            ProjectOp::RippleTrimClip {
+                clip_id,
+                before_in,
+                before_out,
+                ..
+            } => {
+                apply_ripple_trim(project, clip_id, *before_in, *before_out)?;
+                project.recompute_duration();
+                Ok(())
+            }
+            ProjectOp::RollEdit {
+                track_id,
+                left_index,
+                before_boundary_sec,
+                after_boundary_sec,
+            } => ProjectOp::RollEdit {
+                track_id: track_id.clone(),
+                left_index: *left_index,
+                before_boundary_sec: *after_boundary_sec,
+                after_boundary_sec: *before_boundary_sec,
+            }
+            .apply(project),
+            ProjectOp::SlipClip {
+                clip_id,
+                before_in,
+                before_out,
+                after_in,
+                after_out,
+            } => ProjectOp::SlipClip {
+                clip_id: clip_id.clone(),
+                before_in: *after_in,
+                before_out: *after_out,
+                after_in: *before_in,
+                after_out: *before_out,
+            }
+            .apply(project),
+            ProjectOp::SlideClip {
+                track_id,
+                index,
+                before_start_sec,
+                after_start_sec,
+                prev_before_out,
+                next_before_in,
+                next_before_start_sec,
+            } => {
+                let track = project.track_mut(track_id)?;
+                if *index >= track.clips.len() || (track.clips[*index].start_sec - *after_start_sec).abs() > EPS {
+                    return Err("slide undo drift".to_string());
+                }
+                if let Some(out) = prev_before_out {
+                    if *index == 0 {
+                        return Err("slide undo drift".to_string());
+                    }
+                    track.clips[*index - 1].out_sec = *out;
+                }
+                track.clips[*index].start_sec = *before_start_sec;
+                if let (Some(in_sec), Some(start_sec)) = (next_before_in, next_before_start_sec) {
+                    if *index + 1 >= track.clips.len() {
+                        return Err("slide undo drift".to_string());
+                    }
+                    let next = &mut track.clips[*index + 1];
+                    next.in_sec = *in_sec;
+                    next.start_sec = *start_sec;
+                }
+                project.recompute_duration();
+                Ok(())
+            }
+            ProjectOp::AddMarker { marker, .. } => {
+                let pos = project
+                    .markers
+                    .iter()
+                    .position(|m| m == marker)
+                    .ok_or_else(|| "marker missing for undo".to_string())?;
+                project.markers.remove(pos);
+                project.recompute_duration();
+                Ok(())
+            }
+            ProjectOp::RemoveMarker { index, marker } => ProjectOp::AddMarker {
+                index: *index,
+                marker: marker.clone(),
             }
             .apply(project),
         }
