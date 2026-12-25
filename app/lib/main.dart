@@ -16,12 +16,14 @@ import 'ai_models.dart';
 import 'curve_editor.dart';
 import 'video_preview.dart';
 
-SemanticsHandle? _semanticsHandle;
+SemanticsHandle? semanticsHandle;
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  _semanticsHandle = SemanticsBinding.instance.ensureSemantics();
   runApp(const ProVideoEditorApp());
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    semanticsHandle = SemanticsBinding.instance.ensureSemantics();
+  });
 }
 
 class ProVideoEditorApp extends StatelessWidget {
