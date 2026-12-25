@@ -37,16 +37,41 @@ class ControlsReleaseTest {
         scenario = null
     }
 
+    private fun waitForObject(timeoutMs: Long, finder: () -> UiObject2?): UiObject2? {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (true) {
+            val found = finder()
+            if (found != null) return found
+            if (System.currentTimeMillis() >= deadline) return null
+            Thread.sleep(250)
+        }
+    }
+
+    private fun findTextOrDescription(text: String): UiObject2? {
+        return device.findObject(By.text(text)) ?: device.findObject(By.desc(text))
+    }
+
+    private fun findTextOrDescriptionContaining(part: String): UiObject2? {
+        return device.findObject(By.textContains(part)) ?:
+            device.findObject(By.descContains(part))
+    }
+
     private fun waitForText(text: String, timeoutMs: Long = 20000): UiObject2 {
-        val found = device.wait(Until.findObject(By.text(text)), timeoutMs)
+        val found = waitForObject(timeoutMs) { findTextOrDescription(text) }
         if (found == null) {
-            val visible = device.findObjects(By.textContains("")).mapNotNull { it.text }.take(25)
+            val visible = (device.findObjects(By.textContains("")) +
+                device.findObjects(By.descContains("")))
+                .map { it.text?.takeIf { value -> value.isNotEmpty() } ?:
+                    it.contentDescription }
+                .filter { !it.isNullOrEmpty() }
+                .distinct()
+                .take(25)
             val pkg = device.currentPackageName
             val hierarchy = ByteArrayOutputStream()
             device.dumpWindowHierarchy(hierarchy)
             val accessibility = hierarchy.toString("UTF-8")
             throw AssertionError(
-                "Timed out waiting for text: $text | foreground package: $pkg | visible texts: $visible | accessibility: ${accessibility.take(6000)}"
+                "Timed out waiting for text or description: $text | foreground package: $pkg | visible labels: $visible | accessibility: ${accessibility.take(6000)}"
             )
         }
         return found
@@ -57,12 +82,12 @@ class ControlsReleaseTest {
     }
 
     private fun hasTextContaining(part: String, timeoutMs: Long = 20000): Boolean {
-        return device.wait(Until.hasObject(By.textContains(part)), timeoutMs)
+        return waitForObject(timeoutMs) { findTextOrDescriptionContaining(part) } != null
     }
 
     private fun playheadLabel(): String {
-        val obj = device.wait(Until.findObject(By.textContains("| KF:")), 5000)
-        return obj?.text ?: ""
+        val obj = waitForObject(5000) { findTextOrDescriptionContaining("| KF:") }
+        return obj?.text?.takeIf { it.isNotEmpty() } ?: obj?.contentDescription ?: ""
     }
 
     private fun seekIntoClip(): Int {
@@ -163,12 +188,8 @@ class ControlsReleaseTest {
     @Test(timeout = 240000)
     fun addKeyframeShowsOutcome() {
         tapText("+ KF")
-        val ok = device.wait(
-            Until.hasObject(By.textContains("Keyframe added")), 25000
-        )
-        val err = device.wait(
-            Until.hasObject(By.textContains("Something went wrong")), 3000
-        )
+        val ok = hasTextContaining("Keyframe added", 25000)
+        val err = hasTextContaining("Something went wrong", 3000)
         assertTrue("Add keyframe must visibly succeed or visibly fail", ok || err)
     }
 
@@ -186,8 +207,8 @@ class ControlsReleaseTest {
     @Test(timeout = 240000)
     fun exportShowsVisibleOutcomeForSampleAsset() {
         tapText("Export")
-        val failed = device.wait(Until.hasObject(By.textContains("Export failed")), 60000)
-        val exporting = device.wait(Until.hasObject(By.textContains("Exporting video")), 3000)
+        val failed = hasTextContaining("Export failed", 60000)
+        val exporting = hasTextContaining("Exporting video", 3000)
         assertTrue(
             "Export must show progress or a visible failure, never silence",
             failed || exporting
@@ -248,12 +269,8 @@ class ControlsReleaseTest {
         assertTrue("Could not seek playhead into clip via timeline tap", y > 0)
         val width = device.displayWidth
         device.swipe(width * 93 / 100, y, width * 72 / 100, y, 24)
-        val trimmed = device.wait(
-            Until.hasObject(By.textContains("trimmed")), 25000
-        )
-        val err = device.wait(
-            Until.hasObject(By.textContains("Something went wrong")), 3000
-        )
+        val trimmed = hasTextContaining("trimmed", 25000)
+        val err = hasTextContaining("Something went wrong", 3000)
         assertTrue("Trim drag must visibly succeed or visibly fail", trimmed || err)
     }
 
