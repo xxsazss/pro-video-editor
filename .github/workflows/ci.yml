@@ -120,7 +120,7 @@ jobs:
         run: |
           FLUTTER_ROOT="$(dirname "$(dirname "$(command -v flutter)")")"
           printf 'sdk.dir=%s\nflutter.sdk=%s\n' "$ANDROID_HOME" "$FLUTTER_ROOT" > app/android/local.properties
-          cd app/android && ./gradlew :app:testDebugUnitTest --stacktrace
+          cd app/android && ./gradlew :app:testReleaseUnitTest --stacktrace
       - name: Build debug APK
         working-directory: app
         run: flutter build apk --debug

@@ -42,11 +42,11 @@ class ControlsReleaseTest {
     }
 
     private fun hasTextContaining(part: String, timeoutMs: Long = 20000): Boolean {
-        return device.wait(Until.hasObject(By.textContaining(part)), timeoutMs)
+        return device.wait(Until.hasObject(By.textContains(part)), timeoutMs)
     }
 
     private fun playheadLabel(): String {
-        val obj = device.wait(Until.findObject(By.textContaining("| KF:")), 5000)
+        val obj = device.wait(Until.findObject(By.textContains("| KF:")), 5000)
         return obj?.text ?: ""
     }
 
@@ -149,10 +149,10 @@ class ControlsReleaseTest {
     fun addKeyframeShowsOutcome() {
         tapText("+ KF")
         val ok = device.wait(
-            Until.hasObject(By.textContaining("Keyframe added")), 25000
+            Until.hasObject(By.textContains("Keyframe added")), 25000
         )
         val err = device.wait(
-            Until.hasObject(By.textContaining("Something went wrong")), 3000
+            Until.hasObject(By.textContains("Something went wrong")), 3000
         )
         assertTrue("Add keyframe must visibly succeed or visibly fail", ok || err)
     }
@@ -171,8 +171,8 @@ class ControlsReleaseTest {
     @Test(timeout = 240000)
     fun exportShowsVisibleOutcomeForSampleAsset() {
         tapText("Export")
-        val failed = device.wait(Until.hasObject(By.textContaining("Export failed")), 60000)
-        val exporting = device.wait(Until.hasObject(By.textContaining("Exporting video")), 3000)
+        val failed = device.wait(Until.hasObject(By.textContains("Export failed")), 60000)
+        val exporting = device.wait(Until.hasObject(By.textContains("Exporting video")), 3000)
         assertTrue(
             "Export must show progress or a visible failure, never silence",
             failed || exporting
@@ -234,10 +234,10 @@ class ControlsReleaseTest {
         val width = device.displayWidth
         device.swipe(width * 93 / 100, y, width * 72 / 100, y, 24)
         val trimmed = device.wait(
-            Until.hasObject(By.textContaining("trimmed")), 25000
+            Until.hasObject(By.textContains("trimmed")), 25000
         )
         val err = device.wait(
-            Until.hasObject(By.textContaining("Something went wrong")), 3000
+            Until.hasObject(By.textContains("Something went wrong")), 3000
         )
         assertTrue("Trim drag must visibly succeed or visibly fail", trimmed || err)
     }
