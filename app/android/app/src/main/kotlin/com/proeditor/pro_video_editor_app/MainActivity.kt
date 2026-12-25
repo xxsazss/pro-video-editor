@@ -1,11 +1,21 @@
 package com.proeditor.pro_video_editor_app
 
+import android.content.Context
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.embedding.engine.FlutterJNI
+import io.flutter.embedding.engine.loader.FlutterLoader
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
+    private lateinit var flutterJni: FlutterJNI
+
+    override fun provideFlutterEngine(context: Context): FlutterEngine {
+        flutterJni = FlutterJNI()
+        return FlutterEngine(context, FlutterLoader(), flutterJni)
+    }
+
     @Volatile
     private var eventSink: EventChannel.EventSink? = null
 
@@ -17,6 +27,7 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        flutterJni.setSemanticsEnabled(true)
         EventChannel(flutterEngine.dartExecutor.binaryMessenger, "pro_video_editor/media_codec/events")
             .setStreamHandler(object : EventChannel.StreamHandler {
                 override fun onListen(arguments: Any?, sink: EventChannel.EventSink?) {
