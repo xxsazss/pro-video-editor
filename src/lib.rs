@@ -1,9 +1,12 @@
 use std::f64::consts::PI;
 
 pub mod audio_dsp;
-pub mod foley_engine;
-pub mod timeline;
 pub mod ffi;
+pub mod foley_engine;
+pub mod memory;
+pub mod pool;
+pub mod project;
+pub mod timeline;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ClipSegment {
@@ -19,7 +22,10 @@ impl ClipSegment {
         if !(0.5..=5.0).contains(&duration_sec) {
             return Err("Selection rule: duration 0.5s se 5.0s ke beech honi chahiye");
         }
-        Ok(Self { start_sec, duration_sec })
+        Ok(Self {
+            start_sec,
+            duration_sec,
+        })
     }
 }
 
@@ -50,7 +56,10 @@ pub struct PuppeteerRig {
 
 impl PuppeteerRig {
     pub fn new(cols: usize, rows: usize) -> Self {
-        Self { cols: cols.max(2), rows: rows.max(2) }
+        Self {
+            cols: cols.max(2),
+            rows: rows.max(2),
+        }
     }
 
     pub fn deform_frame(&self, preset: MotionPreset, t: f64, intensity: f64) -> Vec<MeshVertex> {
@@ -83,7 +92,10 @@ impl PuppeteerRig {
                         dy = (ny - 0.5) * scale;
                     }
                 }
-                out.push(MeshVertex { x: nx + dx, y: ny + dy });
+                out.push(MeshVertex {
+                    x: nx + dx,
+                    y: ny + dy,
+                });
             }
         }
         out

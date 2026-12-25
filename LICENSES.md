@@ -28,9 +28,26 @@ by pro-video-editor. No component is added without an entry here.
 | image_picker_android | 0.8.13+26 | BSD-3-Clause | yes | Android import backend | pub cache |
 | image_picker_platform_interface | 2.11.2 | BSD-3-Clause | yes | plugin interface | pub cache |
 
-Rust crate dependencies: none. C++ dependencies: none (C++17 standard library
-only). Python runtime dependencies: none; the AI registry is standard library
-only.
+| ffi (Dart) | 2.2.0 | BSD-3-Clause | yes | Dart FFI allocation helpers in `app/lib/native_bridge.dart` | `LICENSE` in pub cache, Dart project authors copyright |
+
+Rust dependencies (all verified in the local crate registry `LICENSE` files
+and `Cargo.lock`, 2026-12-25):
+
+| Component | Version | License | Commercial use | Where |
+|---|---|---|---|---|
+| serde | 1.0.230 | MIT OR Apache-2.0 | yes | project JSON (de)serialization |
+| serde_core | 1.0.230 | MIT OR Apache-2.0 | yes | serde runtime core |
+| serde_json | 1.0.157 | MIT OR Apache-2.0 | yes | project JSON parsing |
+| zmij | 1.0.23 | MIT | yes | float formatting for serde_json |
+| itoa | 1.0.19 | MIT OR Apache-2.0 | yes | integer formatting for serde_json |
+| memchr | 2.8.4 | Unlicense OR MIT | yes | string search for serde_json |
+| proc-macro2 | 1.0.107 | MIT OR Apache-2.0 | yes | derive macro support (build-time) |
+| quote | 1.0.47 | MIT OR Apache-2.0 | yes | derive macro support (build-time) |
+| syn | 3.0.10 | MIT OR Apache-2.0 | yes | derive macro support (build-time) |
+| unicode-ident | 1.0.27 | MIT OR Apache-2.0 OR Unicode-DFS-2016 | yes | derive macro support (build-time) |
+
+C++ dependencies: none (C++17 standard library only). Python runtime
+dependencies: none; the AI registry is standard library only.
 
 ## Development / CI tooling (not shipped)
 
