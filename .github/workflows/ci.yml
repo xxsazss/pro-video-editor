@@ -181,13 +181,15 @@ jobs:
           key: gradle-emulator-${{ runner.os }}-${{ hashFiles('app/android/**/*.kts', 'app/pubspec.yaml') }}
           restore-keys: |
             gradle-emulator-${{ runner.os }}-
-      - name: Install Rust Android targets
-        run: |
-          rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
-          cargo install cargo-ndk --version 0.8.8 --locked
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-linux-android
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-ndk
       - name: Build native libraries for x86_64 emulator
         run: |
-          cargo +nightly ndk -t x86_64-linux-android -o app/android/app/src/main/jniLibs build --target x86_64-linux-android --release
+          cargo ndk -t x86_64 -o app/android/app/src/main/jniLibs build --release
           mkdir -p app/android/app/src/main/jniLibs/x86_64
           cmake -S native -B native/build-x86_64 -DCMAKE_BUILD_TYPE=Release -DCMAKE_SYSTEM_NAME=Android -DCMAKE_SYSTEM_ANDROID_ABI=x86_64 -DCMAKE_ANDROID_NDK="$ANDROID_SDK_ROOT/ndk/28.2.13676358" -DCMAKE_SYSTEM_VERSION=24
           cmake --build native/build-x86_64 -j4
@@ -249,13 +251,15 @@ jobs:
           key: gradle-release-${{ runner.os }}-${{ hashFiles('app/android/**/*.kts', 'app/pubspec.yaml') }}
           restore-keys: |
             gradle-release-${{ runner.os }}-
-      - name: Install Rust Android targets
-        run: |
-          rustup target add aarch64-linux-android armv7-linux-androideabi
-          cargo install cargo-ndk --version 0.8.8 --locked
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-ndk
       - name: Build native libraries for arm64-v8a and armeabi-v7a
         run: |
-          cargo +nightly ndk -t arm64-v8a -t armeabi-v7a -o app/android/app/src/main/jniLibs build --target aarch64-linux-android --target armv7-linux-androideabi --release
+          cargo ndk -t arm64-v8a -t armeabi-v7a -o app/android/app/src/main/jniLibs build --release
           mkdir -p app/android/app/src/main/jniLibs/arm64-v8a app/android/app/src/main/jniLibs/armeabi-v7a
           cmake -S native -B native/build-arm64 -DCMAKE_BUILD_TYPE=Release -DCMAKE_SYSTEM_NAME=Android -DCMAKE_SYSTEM_ANDROID_ABI=arm64-v8a -DCMAKE_ANDROID_NDK="$ANDROID_SDK_ROOT/ndk/28.2.13676358" -DCMAKE_SYSTEM_VERSION=24
           cmake --build native/build-arm64 -j4
