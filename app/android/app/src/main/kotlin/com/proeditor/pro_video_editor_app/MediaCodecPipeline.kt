@@ -136,7 +136,7 @@ class MediaCodecPreviewPlayer(
                 val pendingSeek = seekRequestUs
                 if (pendingSeek >= 0) {
                     seekRequestUs = -1
-                    ex.seekTo(pendingSeek, MediaExtractor.SEEK_TO_CLOSEST_SYNC_FRAME)
+                    ex.seekTo(pendingSeek, MediaExtractor.SEEK_TO_PREVIOUS_SYNC_FRAME)
                     codec.flush()
                     inputEos = false
                     ended = false
