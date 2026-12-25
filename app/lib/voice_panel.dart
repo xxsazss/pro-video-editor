@@ -1,4 +1,5 @@
 import 'dart:math';
+
 import 'package:flutter/material.dart';
 
 enum VoiceTone { radioWarm, studioCrisp, dramaticDeep }
@@ -22,9 +23,12 @@ class VoiceStudioPainter extends CustomPainter {
     final double step = size.width / (bars + 1);
     final double midY = size.height * 0.45;
     final double gain = tone == VoiceTone.studioCrisp ? 0.85 : 1.0;
+    // Never let a bar run past the canvas on a short preview area.
+    final double maxH = size.height * 0.42;
 
     for (int i = 1; i <= bars; i++) {
-      final double h = (sin(i * 0.7).abs() * 0.3 + 0.08) * size.height * gain;
+      final double raw = (sin(i * 0.7).abs() * 0.3 + 0.08) * size.height * gain;
+      final double h = min(raw, maxH);
       final double x = i * step;
       canvas.drawLine(Offset(x, midY - h), Offset(x, midY + h), wavePaint);
     }

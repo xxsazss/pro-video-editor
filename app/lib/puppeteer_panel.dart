@@ -32,20 +32,22 @@ class PuppeteerMeshPainter extends CustomPainter {
         final nx = c / (cols - 1);
         double dx = 0;
         double dy = 0;
+        // These constants mirror PuppeteerRig::deform_frame in src/lib.rs so
+        // the painted preview matches what the native rig produces.
         switch (preset) {
           case MotionPreset.headNod:
             dy = sin(phase * pi) * 0.08 * intensity * (1 - ny);
             break;
           case MotionPreset.eyeBlink:
-            if (ny >= 0.2 && ny <= 0.5) {
-              dy = sin(phase * pi) * 0.06 * intensity;
+            if (ny >= 0.25 && ny <= 0.45) {
+              dy = sin(phase * pi) * 0.05 * intensity;
             }
             break;
           case MotionPreset.hairWind:
-            dx = sin(phase * 2 * pi + ny * 3.0) * 0.07 * intensity * (1 - ny * 0.4);
+            dx = sin(phase * 2 * pi + ny * 3.0) * 0.06 * intensity * (1 - ny * 0.5);
             break;
           case MotionPreset.breathing:
-            dy = (ny - 0.5) * sin(phase * pi) * 0.05 * intensity;
+            dy = (ny - 0.5) * sin(phase * pi) * 0.04 * intensity;
             break;
         }
         rowPts.add(Offset((nx + dx) * size.width, (ny + dy) * size.height));

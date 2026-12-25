@@ -10,8 +10,9 @@
 - `native/outpaint_fill.hpp/.cpp` — C++17 `16:9 <-> 9:16` mirror edge fill
 - `ai_models/registry.py` — On-device INT8 model specs (`<= 85 MB` budget)
 - `tests/test_registry.py` — Python `pytest` suite
-- `app/lib/main.dart` — `EditorScreen`, Play/Pause ticker, Import/Export
-- `app/lib/timeline_widget.dart` — 3-track timeline + Keyframe diamonds
+- `app/lib/main.dart` — `EditorScreen`, Play/Pause, gallery Import, Export, tier toggle
+- `app/lib/video_preview.dart` — `VideoPreviewController`, `PreviewEngine` (real + fake), `DeviceTier` detection, video/overlay/fallback surface
+- `app/lib/timeline_widget.dart` — 3-track timeline + Keyframe diamonds + tap/drag seek
 - `app/lib/curve_editor.dart` — Alight Motion Bezier Curve Graph Editor
 - `app/lib/puppeteer_panel.dart` — 2D mesh wireframe painter
 - `app/lib/roto_panel.dart` — Smart Roto preview painter
@@ -20,4 +21,6 @@
 - `app/lib/render_pipeline.dart` — Selection-based FFmpeg command builder
 - `app/lib/native_bridge.dart` — `dart:ffi` bridge to `libpro_video_core.so`
 - `app/lib/ai_models.dart` — Inbuilt AI models sheet UI
+- `app/assets/sample_clip.mp4` — Bundled 3s H.264 Baseline + AAC sample clip
+- `app/pubspec.yaml` — Flutter deps: `video_player` (preview), `image_picker` (import)
 - `.github/workflows/ci.yml` — 4-Language CI + manual Android APK build

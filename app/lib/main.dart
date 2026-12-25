@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'puppeteer_panel.dart';
 import 'roto_panel.dart';
 import 'voice_panel.dart';
@@ -8,11 +9,15 @@ import 'native_bridge.dart';
 import 'render_pipeline.dart';
 import 'ai_models.dart';
 import 'curve_editor.dart';
+import 'video_preview.dart';
 
 void main() => runApp(const ProVideoEditorApp());
 
 class ProVideoEditorApp extends StatelessWidget {
-  const ProVideoEditorApp({super.key});
+  const ProVideoEditorApp({super.key, this.videoController});
+
+  /// Injected by widget tests so playback can be exercised without a plugin.
+  final VideoPreviewController? videoController;
 
   @override
   Widget build(BuildContext context) {
@@ -23,13 +28,16 @@ class ProVideoEditorApp extends StatelessWidget {
         scaffoldBackgroundColor: const Color(0xFF0E0F13),
         colorScheme: const ColorScheme.dark(primary: Color(0xFF6C63FF)),
       ),
-      home: const EditorScreen(),
+      home: EditorScreen(videoController: videoController),
     );
   }
 }
 
 class EditorScreen extends StatefulWidget {
-  const EditorScreen({super.key});
+  const EditorScreen({super.key, this.videoController});
+
+  /// Injected by widget tests. When null the screen owns a real controller.
+  final VideoPreviewController? videoController;
 
   @override
   State<EditorScreen> createState() => _EditorScreenState();
@@ -37,14 +45,18 @@ class EditorScreen extends StatefulWidget {
 
 class _EditorScreenState extends State<EditorScreen> with SingleTickerProviderStateMixin {
   late final AnimationController _ticker;
+  late final VideoPreviewController _video;
+  bool _ownsVideo = false;
+  bool _scrubbing = false;
+
   bool isPlaying = false;
   bool isVertical = false;
   double clipDuration = 3.0;
-  double playheadSec = 1.2;
-  String? importedClipPath;
+  double playheadSec = 0.0;
   String renderStatus = '';
-  final List<double> keyframes = [0.5, 1.5, 2.5];
+  List<double> keyframes = <double>[0.5, 1.5, 2.5];
 
+  DeviceTier tier = DeviceTier.high;
   EasingPreset easingPreset = EasingPreset.easeInOut;
   String activeTool = 'Image-to-Motion';
   MotionPreset preset = MotionPreset.headNod;
@@ -64,48 +76,107 @@ class _EditorScreenState extends State<EditorScreen> with SingleTickerProviderSt
     'Smart Roto',
   ];
 
+  bool get _realVideo => _video.isReady;
+
   @override
   void initState() {
     super.initState();
-    _ticker = AnimationController(vsync: this, duration: const Duration(seconds: 3))
-      ..addListener(() {
-        if (isPlaying) {
-          setState(() => playheadSec = _ticker.value * clipDuration);
+    tier = detectDeviceTier(widthDp: screenWidthDp());
+    _video = widget.videoController ?? VideoPreviewController(tier: tier);
+    _ownsVideo = widget.videoController == null;
+    _video.addListener(_onVideoTick);
+    _ticker = AnimationController(
+      vsync: this,
+      duration: Duration(milliseconds: (clipDuration * 1000).round()),
+    )..addListener(() {
+        if (isPlaying && !_realVideo && !_scrubbing) {
+          setState(() => playheadSec = (_ticker.value * clipDuration).clamp(0.0, clipDuration));
         }
       });
+    // Show the bundled clip right away so the preview is never empty.
+    _video.load(kSampleAsset);
   }
 
   @override
   void dispose() {
     _ticker.dispose();
+    _video.removeListener(_onVideoTick);
+    if (_ownsVideo) _video.dispose();
     super.dispose();
   }
 
+  void _onVideoTick() {
+    if (!mounted) return;
+    setState(() {
+      isPlaying = _video.isPlaying;
+      if (_video.durationSec > 0) {
+        clipDuration = _video.durationSec;
+        _ticker.duration = Duration(milliseconds: (clipDuration * 1000).round());
+      }
+      if (!_scrubbing) {
+        playheadSec = _video.positionSec.clamp(0.0, clipDuration);
+      }
+    });
+  }
+
   void _togglePlay() {
+    if (_realVideo) {
+      _video.togglePlay();
+      return;
+    }
     setState(() {
       isPlaying = !isPlaying;
       if (isPlaying) {
-        _ticker.repeat();
+        final double t = clipDuration > 0 ? (playheadSec / clipDuration).clamp(0.0, 0.999) : 0.0;
+        _ticker.forward(from: t);
       } else {
         _ticker.stop();
       }
     });
   }
 
-  void _importSampleClip() {
+  Future<void> _importVideo() async {
+    String? picked;
+    try {
+      final XFile? file = await ImagePicker().pickVideo(source: ImageSource.gallery);
+      picked = file?.path;
+    } catch (_) {
+      // Picker unavailable (widget tests / desktop): fall back to the bundle.
+      picked = null;
+    }
+    final String source = picked ?? kSampleAsset;
+    await _video.load(source);
+    if (!mounted) return;
+    setState(() => renderStatus = 'Loaded: ${source.split('/').last}');
+  }
+
+  void _toggleTier() {
     setState(() {
-      importedClipPath = '/storage/emulated/0/Movies/raw_clip.mp4';
-      renderStatus = 'Loaded: raw_clip.mp4';
+      tier = tier == DeviceTier.low ? DeviceTier.high : DeviceTier.low;
+      _video.tier = tier;
+    });
+  }
+
+  void _addKeyframe() {
+    setState(() {
+      final double t = playheadSec;
+      keyframes.removeWhere((double k) => (k - t).abs() < 0.05);
+      keyframes.add(t);
+      keyframes.sort();
     });
   }
 
   void _openExportSheet() {
-    final valid = NativeCoreBridge.isValidSegment(0.0, clipDuration);
+    // The core rule: pro effects run on a 0.5s-5.0s selection, so the export
+    // never exceeds the native limit even for long imported clips.
+    final double segment = clipDuration.clamp(0.5, 5.0);
+    final valid = NativeCoreBridge.isValidSegment(0.0, segment);
     final clip = MediaClip(
-      path: importedClipPath ?? '/storage/emulated/0/Movies/raw_clip.mp4',
+      path: _video.source ?? '/storage/emulated/0/Movies/raw_clip.mp4',
       startSec: 0.0,
-      durationSec: clipDuration,
+      durationSec: segment,
       isVertical: isVertical,
+      hasAudio: true,
     );
     final cmd = RenderPipeline.buildCommand(
       clip: clip,
@@ -126,7 +197,7 @@ class _EditorScreenState extends State<EditorScreen> with SingleTickerProviderSt
                 style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
             const SizedBox(height: 8),
             Text('Tool: $activeTool | Curve: ${easingPreset.label}'),
-            Text('Segment: ${clipDuration.toStringAsFixed(1)}s | Keyframes: ${keyframes.length}'),
+            Text('Clip: ${clipDuration.toStringAsFixed(1)}s | Segment: ${segment.toStringAsFixed(1)}s | Keyframes: ${keyframes.length}'),
             Text('Core Check: ${valid ? "READY (Native Fast Slice)" : "INVALID"}'),
             const SizedBox(height: 6),
             Text('Pipeline: ffmpeg ${cmd.take(6).join(" ")} ...',
@@ -148,59 +219,48 @@ class _EditorScreenState extends State<EditorScreen> with SingleTickerProviderSt
     );
   }
 
+  CustomPainter _painterFor(String tool, {required bool background}) {
+    final double phase = easingPreset.eval((playheadSec / clipDuration).clamp(0.0, 1.0));
+    switch (tool) {
+      case 'Image-to-Motion':
+        return PuppeteerMeshPainter(preset: preset, intensity: intensity, phase: phase);
+      case 'Smart Roto':
+        return SmartRotoPainter(
+          effect: rotoEffect,
+          feather: rotoFeather,
+          showBackground: background,
+          lowEnd: tier == DeviceTier.low,
+        );
+      case 'AI Voice & Dub':
+        return VoiceStudioPainter(tone: voiceTone, lipSyncEnabled: lipSyncOn);
+      case 'Outpaint':
+        return OutpaintPreviewPainter(mode: outpaintMode, showBackground: background);
+      default:
+        return FoleyTimelinePainter(selectedFoley: foleyType);
+    }
+  }
+
+  String _labelFor(String tool) {
+    switch (tool) {
+      case 'Image-to-Motion':
+        return 'Puppeteer: ${preset.name} | ${easingPreset.label}';
+      case 'Smart Roto':
+        return 'Roto: ${rotoEffect.name} (Feather ${(rotoFeather * 100).round()}%)';
+      case 'AI Voice & Dub':
+        return 'Voice: ${voiceTone.name} | Lip-Sync: ${lipSyncOn ? "ON" : "OFF"}';
+      case 'Outpaint':
+        return 'Outpaint: ${outpaintMode.name}';
+      default:
+        return 'AI Foley: ${foleyType.name} (${clipDuration.toStringAsFixed(1)}s)';
+    }
+  }
+
   Widget _buildCanvasPreview() {
-    if (activeTool == 'Image-to-Motion') {
-      final rawPhase = (playheadSec / clipDuration).clamp(0.0, 1.0);
-      return CustomPaint(
-        painter: PuppeteerMeshPainter(
-          preset: preset,
-          intensity: intensity,
-          phase: easingPreset.eval(rawPhase),
-        ),
-        child: Align(
-          alignment: Alignment.bottomCenter,
-          child: Text('Puppeteer: ${preset.name} | ${easingPreset.label}',
-              style: const TextStyle(fontSize: 12, color: Colors.white70)),
-        ),
-      );
-    }
-    if (activeTool == 'Smart Roto') {
-      return CustomPaint(
-        painter: SmartRotoPainter(effect: rotoEffect, feather: rotoFeather),
-        child: Align(
-          alignment: Alignment.bottomCenter,
-          child: Text('Roto: ${rotoEffect.name} (Feather ${(rotoFeather * 100).round()}%)',
-              style: const TextStyle(fontSize: 12, color: Colors.white70)),
-        ),
-      );
-    }
-    if (activeTool == 'AI Voice & Dub') {
-      return CustomPaint(
-        painter: VoiceStudioPainter(tone: voiceTone, lipSyncEnabled: lipSyncOn),
-        child: Align(
-          alignment: Alignment.bottomCenter,
-          child: Text('Voice: ${voiceTone.name} | Lip-Sync: ${lipSyncOn ? "ON" : "OFF"}',
-              style: const TextStyle(fontSize: 12, color: Colors.white70)),
-        ),
-      );
-    }
-    if (activeTool == 'Outpaint') {
-      return CustomPaint(
-        painter: OutpaintPreviewPainter(mode: outpaintMode),
-        child: Align(
-          alignment: Alignment.bottomCenter,
-          child: Text('Outpaint: ${outpaintMode.name}',
-              style: const TextStyle(fontSize: 12, color: Colors.white70)),
-        ),
-      );
-    }
-    return CustomPaint(
-      painter: FoleyTimelinePainter(selectedFoley: foleyType),
-      child: Align(
-        alignment: Alignment.bottomCenter,
-        child: Text('AI Foley: ${foleyType.name} (${clipDuration.toStringAsFixed(1)}s)',
-            style: const TextStyle(fontSize: 12, color: Colors.white70)),
-      ),
+    return VideoPreview(
+      controller: _video,
+      fallback: _painterFor(activeTool, background: true),
+      overlay: _realVideo ? _painterFor(activeTool, background: false) : null,
+      label: _labelFor(activeTool),
     );
   }
 
@@ -209,14 +269,23 @@ class _EditorScreenState extends State<EditorScreen> with SingleTickerProviderSt
     return Scaffold(
       appBar: AppBar(
         title: const Text('Editor'),
+        titleSpacing: 8,
         backgroundColor: const Color(0xFF161820),
         actions: [
+          IconButton(
+            tooltip: tier == DeviceTier.low ? 'Lite preview (tap for Pro)' : 'Pro preview (tap for Lite)',
+            onPressed: _toggleTier,
+            icon: Icon(
+              tier == DeviceTier.low ? Icons.battery_saver : Icons.high_quality,
+              color: tier == DeviceTier.low ? Colors.amberAccent : Colors.greenAccent,
+            ),
+          ),
           TextButton(
             onPressed: () => showAiModelsSheet(context),
             child: const Text('AI', style: TextStyle(color: Colors.greenAccent)),
           ),
           TextButton(
-            onPressed: _importSampleClip,
+            onPressed: _importVideo,
             child: const Text('Import', style: TextStyle(color: Colors.amberAccent)),
           ),
           TextButton(
@@ -261,6 +330,10 @@ class _EditorScreenState extends State<EditorScreen> with SingleTickerProviderSt
             playheadSec: playheadSec,
             maxDurationSec: clipDuration,
             keyframes: keyframes,
+            onSeek: (double sec) {
+              setState(() => playheadSec = sec);
+              if (_realVideo) _video.seek(sec);
+            },
           ),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
@@ -287,7 +360,7 @@ class _EditorScreenState extends State<EditorScreen> with SingleTickerProviderSt
                       child: const Text('Curve'),
                     ),
                     TextButton(
-                      onPressed: () => setState(() => keyframes.add(playheadSec)),
+                      onPressed: _addKeyframe,
                       child: const Text('+ KF'),
                     ),
                   ],
@@ -297,8 +370,14 @@ class _EditorScreenState extends State<EditorScreen> with SingleTickerProviderSt
                   child: Slider(
                     value: playheadSec.clamp(0.0, clipDuration),
                     min: 0.0,
-                    max: clipDuration,
+                    max: clipDuration > 0 ? clipDuration : 1.0,
+                    onChangeStart: (_) => _scrubbing = true,
                     onChanged: (v) => setState(() => playheadSec = v),
+                    onChangeEnd: (v) {
+                      _scrubbing = false;
+                      setState(() => playheadSec = v);
+                      if (_realVideo) _video.seek(v);
+                    },
                   ),
                 ),
                 if (activeTool == 'Image-to-Motion')

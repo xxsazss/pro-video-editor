@@ -13,26 +13,39 @@ pub struct FoleyCue {
     pub gain: f32,
 }
 
+/// Minimum spacing between two cues. A single impact that stays above the
+/// threshold for several frames must be reported once, not once per frame.
+const MIN_CUE_GAP_SEC: f32 = 0.25;
+
 pub fn detect_foley_cues(motion_energies: &[f32], fps: f32, threshold: f32) -> Vec<FoleyCue> {
     if fps <= 0.0 || motion_energies.is_empty() {
         return Vec::new();
     }
     let mut cues = Vec::new();
+    let mut last_cue_sec: Option<f32> = None;
     for (i, &e) in motion_energies.iter().enumerate() {
-        if e >= threshold {
-            let cue_type = if e >= 0.85 {
-                FoleyCueType::Impact
-            } else if e >= 0.55 {
-                FoleyCueType::Swipe
-            } else {
-                FoleyCueType::Footstep
-            };
-            cues.push(FoleyCue {
-                time_sec: i as f32 / fps,
-                cue_type,
-                gain: e.clamp(0.1, 1.0),
-            });
+        if e < threshold {
+            continue;
         }
+        let t = i as f32 / fps;
+        if let Some(last) = last_cue_sec {
+            if t - last < MIN_CUE_GAP_SEC {
+                continue;
+            }
+        }
+        let cue_type = if e >= 0.85 {
+            FoleyCueType::Impact
+        } else if e >= 0.55 {
+            FoleyCueType::Swipe
+        } else {
+            FoleyCueType::Footstep
+        };
+        cues.push(FoleyCue {
+            time_sec: t,
+            cue_type,
+            gain: e.clamp(0.1, 1.0),
+        });
+        last_cue_sec = Some(t);
     }
     cues
 }
@@ -55,5 +68,15 @@ mod tests {
     fn test_foley_ignores_quiet_frames() {
         let cues = detect_foley_cues(&[0.05, 0.1, 0.2], 30.0, 0.5);
         assert!(cues.is_empty());
+    }
+
+    #[test]
+    fn test_foley_debounces_sustained_energy() {
+        // One loud impact across three consecutive frames -> a single cue.
+        let energies = vec![0.9, 0.95, 0.99, 0.2, 0.8];
+        let cues = detect_foley_cues(&energies, 10.0, 0.5);
+        assert_eq!(cues.len(), 2);
+        assert!((cues[0].time_sec - 0.0).abs() < 1e-5);
+        assert!((cues[1].time_sec - 0.4).abs() < 1e-5);
     }
 }

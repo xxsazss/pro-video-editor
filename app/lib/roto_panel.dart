@@ -6,15 +6,31 @@ class SmartRotoPainter extends CustomPainter {
   final RotoEffect effect;
   final double feather;
 
-  SmartRotoPainter({required this.effect, required this.feather});
+  /// Painted when there is no video behind the effect (fallback preview).
+  /// When false the painter only draws the effect itself so the footage shows
+  /// through.
+  final bool showBackground;
+
+  /// Low-end devices skip `MaskFilter.blur`, which is the most expensive thing
+  /// this painter does.
+  final bool lowEnd;
+
+  SmartRotoPainter({
+    required this.effect,
+    required this.feather,
+    this.showBackground = true,
+    this.lowEnd = false,
+  });
 
   @override
   void paint(Canvas canvas, Size size) {
-    final bgPaint = Paint()
-      ..color = effect == RotoEffect.bwBackground
-          ? const Color(0xFF22242A)
-          : const Color(0xFF141824);
-    canvas.drawRect(Offset.zero & size, bgPaint);
+    if (showBackground) {
+      final bgPaint = Paint()
+        ..color = effect == RotoEffect.bwBackground
+            ? const Color(0xFF22242A)
+            : const Color(0xFF141824);
+      canvas.drawRect(Offset.zero & size, bgPaint);
+    }
 
     final subjectRect = Rect.fromCenter(
       center: Offset(size.width * 0.5, size.height * 0.52),
@@ -37,20 +53,31 @@ class SmartRotoPainter extends CustomPainter {
     }
 
     if (effect == RotoEffect.glow) {
-      final glowPaint = Paint()
-        ..color = const Color(0xFF00E5FF).withOpacity(0.45)
-        ..maskFilter = MaskFilter.blur(BlurStyle.normal, 6 + feather * 14);
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(subjectRect.inflate(4), const Radius.circular(26)),
-        glowPaint,
-      );
+      if (lowEnd) {
+        // Cheap rim stroke instead of a blurred mask.
+        final strokePaint = Paint()
+          ..color = const Color(0xFF00E5FF).withOpacity(0.55)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.0 + feather * 4.0;
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(subjectRect.inflate(4), const Radius.circular(26)),
+          strokePaint,
+        );
+      } else {
+        final glowPaint = Paint()
+          ..color = const Color(0xFF00E5FF).withOpacity(0.45)
+          ..maskFilter = MaskFilter.blur(BlurStyle.normal, 6 + feather * 14);
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(subjectRect.inflate(4), const Radius.circular(26)),
+          glowPaint,
+        );
+      }
     }
 
-    final subjectPaint = Paint()
-      ..color = const Color(0xFF7C73FF)
-      ..maskFilter = feather > 0.05
-          ? MaskFilter.blur(BlurStyle.normal, feather * 4)
-          : null;
+    final subjectPaint = Paint()..color = const Color(0xFF7C73FF);
+    if (!lowEnd && feather > 0.05) {
+      subjectPaint.maskFilter = MaskFilter.blur(BlurStyle.normal, feather * 4);
+    }
     canvas.drawRRect(
       RRect.fromRectAndRadius(subjectRect, const Radius.circular(24)),
       subjectPaint,
@@ -59,5 +86,8 @@ class SmartRotoPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant SmartRotoPainter old) =>
-      old.effect != effect || old.feather != feather;
+      old.effect != effect ||
+      old.feather != feather ||
+      old.showBackground != showBackground ||
+      old.lowEnd != lowEnd;
 }
