@@ -244,6 +244,10 @@ class MediaCodecProjectExporter(
         }
     }
 
+    private fun timelineEndUs(startUs: Long, inUs: Long, outUs: Long, speed: Double): Long {
+        return startUs + (((outUs - inUs).toDouble() / speed).toLong())
+    }
+
     private fun parseProject(): ProjectSpec {
         val projectFile = File(projectPath)
         require(projectFile.exists()) { "Project file not found: $projectPath" }
@@ -284,7 +288,7 @@ class MediaCodecProjectExporter(
         videoClips.sortBy { it.startUs }
         audioSegments.sortBy { it.startUs }
         require(videoClips.isNotEmpty()) { "Project has no video clips to export." }
-        val durationUs = videoClips.maxOf { it.outUs }
+        val durationUs = videoClips.maxOf { timelineEndUs(it.startUs, it.inUs, it.outUs, it.speed) }
         return ProjectSpec(width, height, frameRate, videoClips, audioSegments, durationUs)
     }
 
@@ -934,7 +938,7 @@ class MediaCodecProjectExporter(
                 drainEncoder(false)
             }
 
-            val audioEndUs = spec.audioSegments.maxOf { it.outUs }
+            val audioEndUs = spec.audioSegments.maxOf { timelineEndUs(it.startUs, it.inUs, it.outUs, it.speed) }
             val fedEndUs = ptsForFrame(totalFramesFed)
             if (audioEndUs > fedEndUs) {
                 val missing = (audioEndUs - fedEndUs) * sampleRate / 1_000_000L
