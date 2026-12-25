@@ -198,9 +198,9 @@ One complete path: import -> trim/split/reorder -> preview -> export with audio.
 |---|---|---|
 | Timeline UI driven by Rust project core (native-first, Dart fallback) | REAL | `project_controller.dart`, `timeline_widget.dart`; trim handles, split, move left/right, ripple delete, undo/redo, 700 ms autosave + recovery |
 | TrimClip + SwapClipPositions ops (Rust + Dart mirror, invertible) | REAL | `cargo test --test test_timeline_ops` 15/15; `flutter test` 15/15 incl. controller ops + autosave-recovery tests |
-| Native MediaCodec project exporter (AAC audio, baked rotation, timestamps, progress, cancel) | REAL (code) / PENDING (device) | `MediaCodecProjectExporter.kt` + `exportProject`/`cancelExport` channel + events; emulator instrumented tests added, first CI run pending at time of writing |
-| Android emulator CI job (JNI load, split/trim w/ audio, silent clip, rotated clip, mixed resolutions) | PENDING first run | `emulator-export-tests` job, API 36 google_apis x86_64; verifies duration, resolution, video+audio tracks, A/V sync |
-| Release APKs split per ABI | PENDING first run | `release-split-apks` job uploads `app-release-*.apk` artifacts + step-summary sizes |
+| Native MediaCodec project exporter (AAC audio, baked rotation, timestamps, progress, cancel) | REAL (emulator-verified) / PENDING (physical device) | `MediaCodecProjectExporter.kt` + `exportProject`/`cancelExport` channel + events; 4 export tests pass on API 36 emulator in run 51785381431 |
+| Android emulator CI job (JNI load, split/trim w/ audio, silent clip, rotated clip, mixed resolutions) | GREEN | Run 51785381431 all 7 jobs success; 5/5 instrumented tests pass (duration, resolution, video+audio tracks, A/V sync within 250 ms) |
+| Release APKs split per ABI | GREEN | Run 51785381431: arm64-v8a 17785878 B, armeabi-v7a 15156342 B, x86_64 18261104 B (x86_64 lacks native libs, only arm targets built); DEBUG-key signed (CN=Android Debug), see release m4-675b6fb |
 | AI tools / curve editor / model registry UI | Labelled "Coming soon" | Panels render painted previews only; sheet disclaimers in `curve_editor.dart`, `ai_models.dart`, main.dart AI tools section |
 
 Emulator limits (stated honestly): software codecs only (no hardware
@@ -211,6 +211,14 @@ rotation baking), not performance.
 Local verification this round: `cargo test` all suites green (78 tests),
 `flutter analyze --no-fatal-infos` 0 errors, `flutter test` 15/15.
 
-Next: confirm emulator + split-APK CI jobs green, record run link and APK
-sizes here. Device runtime (real hardware codecs, RAM/FPS) remains pending
-until a physical device is available.
+CI record: run 51785381431 (commit 675b6fb) all 7 jobs green after fixes:
+Kotlin API-36 stub references (capabilities/MediaFormat.get/MUXER_OUTPUT_M4A),
+setup-android packages pin, cargo-ndk via taiki-e install-action, emulator
+script single-line shell, lintVital tasks disabled for release packaging
+(upstream lint parser crash NoSuchMethodError on image_picker_android;
+no test suite affected), ByteBuffer EOS via BUFFER_FLAG_END_OF_STREAM,
+timeline-end computation for trailing audio silence. Release assets:
+https://github.com/xxsazss/pro-video-editor/releases/tag/m4-675b6fb
+(debug-signed; production signing needs a keystore, out of scope here).
+Device runtime (real hardware codecs, RAM/FPS) remains pending until a
+physical device is available.
