@@ -252,8 +252,17 @@ class ControlsReleaseTest {
     fun tierToggleFlipsTooltip() {
         val lite = device.wait(Until.findObject(By.desc("Lite preview (tap for Pro)")), 20000)
         assertNotNull("Tier toggle (Lite) not found", lite)
+        val liteBounds = lite.visibleBounds
         lite!!.click()
+        device.waitForIdle(1000)
         val pro = device.wait(Until.findObject(By.desc("Pro preview (tap for Lite)")), 20000)
+        if (pro == null) {
+            val hierarchy = ByteArrayOutputStream()
+            device.dumpWindowHierarchy(hierarchy)
+            throw AssertionError(
+                "Tier toggle did not flip to Pro; initial bounds=$liteBounds, foreground=${device.currentPackageName}, hierarchy=${hierarchy.toString("UTF-8").take(12000)}"
+            )
+        }
         assertNotNull("Tier toggle did not flip to Pro", pro)
     }
 
