@@ -585,7 +585,20 @@ class MediaCodecProjectExporter(
                 if (guard > 10000) throw IllegalStateException("Video encoder stopped accepting frames.")
                 checkCancelled()
             }
-            encoder.signalEndOfInputStream()
+            var videoEosQueued = false
+            var videoEosGuard = 0
+            while (!videoEosQueued) {
+                val eosIdx = encoder.dequeueInputBuffer(10000)
+                if (eosIdx >= 0) {
+                    encoder.queueInputBuffer(eosIdx, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                    videoEosQueued = true
+                } else {
+                    drainEncoder(false)
+                }
+                videoEosGuard += 1
+                if (videoEosGuard > 1000) throw IllegalStateException("Video encoder did not accept end of stream.")
+                checkCancelled()
+            }
             var encoderEos = false
             var drainGuard = 0
             while (!encoderEos) {
@@ -929,7 +942,20 @@ class MediaCodecProjectExporter(
                     feedSilence(missing)
                 }
             }
-            encoder.signalEndOfInputStream()
+            var audioEosQueued = false
+            var audioEosGuard = 0
+            while (!audioEosQueued) {
+                val eosIdx = encoder.dequeueInputBuffer(10000)
+                if (eosIdx >= 0) {
+                    encoder.queueInputBuffer(eosIdx, 0, 0, ptsForFrame(totalFramesFed), MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                    audioEosQueued = true
+                } else {
+                    drainEncoder(false)
+                }
+                audioEosGuard += 1
+                if (audioEosGuard > 1000) throw IllegalStateException("Audio encoder did not accept end of stream.")
+                checkCancelled()
+            }
             var encoderEos = false
             var drainGuard = 0
             while (!encoderEos) {
