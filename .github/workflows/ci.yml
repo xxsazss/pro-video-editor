@@ -213,12 +213,7 @@ jobs:
           arch: x86_64
           profile: pixel_6
           script: |
-            cd app/android
-            ./gradlew :app:connectedReleaseAndroidTest
-            ec=$?
-            adb logcat -d -v threadtime | grep -E 'AndroidRuntime|FATAL EXCEPTION|Flutter|pro_video_editor|NativeCore|ERROR' | tail -250
-            find ../build -name "*.txt" -path "*androidTests*" -exec cat {} \; 2>/dev/null | head -300
-            exit $ec
+            cd app/android && ./gradlew :app:connectedReleaseAndroidTest; ec=$?; adb logcat -d -v threadtime | grep -E 'AndroidRuntime|FATAL EXCEPTION|Flutter|pro_video_editor|NativeCore|ERROR' | tail -250; find ../build -name "*.txt" -path "*androidTests*" -exec cat {} \; 2>/dev/null | head -300; exit $ec
       - name: Upload instrumented test reports
         if: always()
         uses: actions/upload-artifact@v4
