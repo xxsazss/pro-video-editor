@@ -345,38 +345,43 @@ class MediaCodecProjectExporter(
     }
 
     private fun encodeVideo(spec: ProjectSpec, tempVideo: File): Pair<Long, Long> {
-        val encoder = MediaCodec.createEncoderByType("video/avc")
+        var encoder = MediaCodec.createEncoderByType("video/avc")
         var muxer: MediaMuxer? = null
         var muxerStarted = false
         var muxerStopped = false
         var encoded = 0L
         var dropped = 0L
         try {
-            val formats = encoder.codecInfo.capabilities.colorFormats.toSet()
-            val semiPlanar: Boolean = when {
-                formats.contains(MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420SemiPlanar) -> true
-                formats.contains(MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Planar) -> false
-                else -> throw IllegalStateException(
-                    "No supported YUV420 encoder input format (semi-planar or planar) on this device. Formats: $formats"
-                )
-            }
             val bitRate = (spec.width.toLong() * spec.height.toLong() * spec.frameRate * 0.2).toInt()
                 .coerceIn(500_000, 12_000_000)
-            val encoderFormat = MediaFormat.createVideoFormat("video/avc", spec.width, spec.height).apply {
-                setInteger(
-                    MediaFormat.KEY_COLOR_FORMAT,
-                    if (semiPlanar) {
-                        MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420SemiPlanar
-                    } else {
-                        MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Planar
-                    }
-                )
-                setInteger(MediaFormat.KEY_BIT_RATE, bitRate)
-                setInteger(MediaFormat.KEY_FRAME_RATE, spec.frameRate)
-                setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
-                setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, spec.width * spec.height * 2)
+            fun buildEncoderFormat(semiPlanar: Boolean): MediaFormat {
+                return MediaFormat.createVideoFormat("video/avc", spec.width, spec.height).apply {
+                    setInteger(
+                        MediaFormat.KEY_COLOR_FORMAT,
+                        if (semiPlanar) {
+                            MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420SemiPlanar
+                        } else {
+                            MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Planar
+                        }
+                    )
+                    setInteger(MediaFormat.KEY_BIT_RATE, bitRate)
+                    setInteger(MediaFormat.KEY_FRAME_RATE, spec.frameRate)
+                    setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
+                    setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, spec.width * spec.height * 2)
+                }
             }
-            encoder.configure(encoderFormat, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+            var semiPlanar = true
+            try {
+                encoder.configure(buildEncoderFormat(true), null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+            } catch (_: Exception) {
+                try {
+                    encoder.release()
+                } catch (_: Exception) {
+                }
+                encoder = MediaCodec.createEncoderByType("video/avc")
+                semiPlanar = false
+                encoder.configure(buildEncoderFormat(false), null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+            }
             encoder.start()
             val mx = MediaMuxer(tempVideo.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
             muxer = mx
@@ -638,22 +643,37 @@ class MediaCodecProjectExporter(
     }
 
     private fun copyFormatValue(from: MediaFormat, to: MediaFormat, key: String) {
+        if (!from.containsKey(key)) return
         try {
-            val value = from.get(key) ?: return
-            when (value) {
-                is Int -> to.setInteger(key, value)
-                is Long -> to.setLong(key, value)
-                is Float -> to.setFloat(key, value)
-                is String -> to.setString(key, value)
-                is ByteBuffer -> {
-                    val copy = ByteBuffer.allocateDirect(value.remaining())
-                    val duplicate = value.duplicate()
-                    copy.put(duplicate)
-                    copy.position(0)
-                    to.setByteBuffer(key, copy)
-                }
-                else -> Unit
+            to.setInteger(key, from.getInteger(key))
+            return
+        } catch (_: Exception) {
+        }
+        try {
+            to.setLong(key, from.getLong(key))
+            return
+        } catch (_: Exception) {
+        }
+        try {
+            to.setFloat(key, from.getFloat(key))
+            return
+        } catch (_: Exception) {
+        }
+        try {
+            val stringValue = from.getString(key)
+            if (stringValue != null) {
+                to.setString(key, stringValue)
             }
+            return
+        } catch (_: Exception) {
+        }
+        try {
+            val bufferValue = from.getByteBuffer(key) ?: return
+            val copy = ByteBuffer.allocateDirect(bufferValue.remaining())
+            val duplicate = bufferValue.duplicate()
+            copy.put(duplicate)
+            copy.position(0)
+            to.setByteBuffer(key, copy)
         } catch (_: Exception) {
         }
     }
@@ -700,7 +720,7 @@ class MediaCodecProjectExporter(
             }
             encoder.configure(encoderFormat, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
             encoder.start()
-            val mx = MediaMuxer(tempAudio.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_M4A)
+            val mx = MediaMuxer(tempAudio.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
             muxer = mx
             var trackIndex = -1
             val encInfo = MediaCodec.BufferInfo()
