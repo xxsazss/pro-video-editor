@@ -120,11 +120,7 @@ jobs:
         run: |
           FLUTTER_ROOT="$(dirname "$(dirname "$(command -v flutter)")")"
           printf 'sdk.dir=%s\nflutter.sdk=%s\n' "$ANDROID_HOME" "$FLUTTER_ROOT" > app/android/local.properties
-          cd app/android
-          T=$(./gradlew :app:tasks --all -q 2>/dev/null | grep -oE 'testRelease[A-Za-z]*UnitTest' | sort -u | head -1)
-          echo "JVM unit test task: $T"
-          test -n "$T"
-          ./gradlew :app:$T --stacktrace
+          cd app/android && ./gradlew :app:testReleaseUnitTest --stacktrace
       - name: Build debug APK
         working-directory: app
         run: flutter build apk --debug
@@ -217,7 +213,7 @@ jobs:
           arch: x86_64
           profile: pixel_6
           script: |
-            cd app/android && ./gradlew :app:connectedReleaseTestAndroidTest; ec=$?; find ../build -name "*.txt" -path "*androidTests*" -exec cat {} \; 2>/dev/null | head -300; exit $ec
+            cd app/android && ./gradlew :app:connectedReleaseAndroidTest; ec=$?; find ../build -name "*.txt" -path "*androidTests*" -exec cat {} \; 2>/dev/null | head -300; exit $ec
       - name: Upload instrumented test reports
         if: always()
         uses: actions/upload-artifact@v4

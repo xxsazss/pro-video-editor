@@ -13,7 +13,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    testBuildType = "releaseTest"
+    testBuildType = "release"
 
     defaultConfig {
         applicationId = "com.proeditor.pro_video_editor_app"
@@ -26,13 +26,6 @@ android {
 
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName("debug")
-        }
-        create("releaseTest") {
-            initWith(getByName("release"))
-            matchingFallbacks += listOf("release")
-            isMinifyEnabled = false
-            isShrinkResources = false
             signingConfig = signingConfigs.getByName("debug")
         }
     }
@@ -53,4 +46,6 @@ dependencies {
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test:runner:1.4.0")
     androidTestImplementation("androidx.test.uiautomator:uiautomator:2.3.0")
+    androidTestImplementation("androidx.test.services:storage:1.4.2")
+    androidTestImplementation("com.google.errorprone:error_prone_annotations:2.27.0")
 }

@@ -1,2 +1,0 @@
--dontwarn androidx.test.services.storage.**
--dontwarn com.google.errorprone.annotations.**

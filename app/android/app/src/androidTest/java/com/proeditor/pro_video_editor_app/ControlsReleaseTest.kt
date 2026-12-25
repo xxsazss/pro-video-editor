@@ -1,6 +1,6 @@
 package com.proeditor.pro_video_editor_app
 
-import androidx.test.ext.junit.rules.ActivityScenarioRule
+import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
@@ -9,32 +9,43 @@ import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.After
 import org.junit.Before
-import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
 
 @RunWith(AndroidJUnit4::class)
 class ControlsReleaseTest {
-    @get:Rule
-    val scenarioRule = ActivityScenarioRule(MainActivity::class.java)
-
     private lateinit var device: UiDevice
+    private var scenario: ActivityScenario<MainActivity>? = null
 
     @Before
     fun setUp() {
-        device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
-        val targetContext = InstrumentationRegistry.getInstrumentation().targetContext
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        device = UiDevice.getInstance(instrumentation)
+        val targetContext = instrumentation.targetContext
         File(targetContext.cacheDir, "pro_video_editor").deleteRecursively()
-        scenarioRule.scenario.recreate()
-        waitForText("Import", 45000)
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+        waitForText("Import", 60000)
+    }
+
+    @After
+    fun tearDown() {
+        scenario?.close()
+        scenario = null
     }
 
     private fun waitForText(text: String, timeoutMs: Long = 20000): UiObject2 {
         val found = device.wait(Until.findObject(By.text(text)), timeoutMs)
-        assertNotNull("Timed out waiting for text: $text", found)
-        return found!!
+        if (found == null) {
+            val visible = device.findObjects(By.textContains("")).mapNotNull { it.text }.take(25)
+            val pkg = device.currentPackageName
+            throw AssertionError(
+                "Timed out waiting for text: $text | foreground package: $pkg | visible texts: $visible"
+            )
+        }
+        return found
     }
 
     private fun tapText(text: String, timeoutMs: Long = 20000) {
