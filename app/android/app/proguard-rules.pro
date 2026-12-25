@@ -1,0 +1,4 @@
+-keep class com.proeditor.pro_video_editor_app.** { *; }
+-keep class kotlin.** { *; }
+-keep class kotlinx.** { *; }
+-keep class androidx.tracing.** { *; }

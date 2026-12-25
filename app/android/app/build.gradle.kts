@@ -27,6 +27,7 @@ android {
     buildTypes {
         release {
             signingConfig = signingConfigs.getByName("debug")
+            proguardFiles("proguard-rules.pro")
             testProguardFiles("test-proguard-rules.pro")
         }
     }
