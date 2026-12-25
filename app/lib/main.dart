@@ -16,9 +16,11 @@ import 'ai_models.dart';
 import 'curve_editor.dart';
 import 'video_preview.dart';
 
+SemanticsHandle? _semanticsHandle;
+
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  SemanticsBinding.instance.ensureSemantics();
+  _semanticsHandle = SemanticsBinding.instance.ensureSemantics();
   runApp(const ProVideoEditorApp());
 }
 
