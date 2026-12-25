@@ -13,7 +13,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    testBuildType = "release"
+    testBuildType = "releaseTest"
 
     defaultConfig {
         applicationId = "com.proeditor.pro_video_editor_app"
@@ -27,7 +27,13 @@ android {
     buildTypes {
         release {
             signingConfig = signingConfigs.getByName("debug")
-            proguardFiles("proguard-rules.pro")
+        }
+        create("releaseTest") {
+            initWith(getByName("release"))
+            matchingFallbacks += listOf("release")
+            isMinifyEnabled = false
+            isShrinkResources = false
+            signingConfig = signingConfigs.getByName("debug")
         }
     }
 }
