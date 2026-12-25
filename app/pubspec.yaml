@@ -9,6 +9,10 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  # Real on-device preview playback (ExoPlayer on Android, AVFoundation on iOS).
+  video_player: ^2.14.1
+  # Real footage import from the device gallery.
+  image_picker: ^1.2.4
 
 dev_dependencies:
   flutter_test:
@@ -16,3 +20,5 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/sample_clip.mp4

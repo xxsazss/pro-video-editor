@@ -45,6 +45,7 @@ jobs:
         working-directory: app
         run: |
           flutter pub get
+          flutter analyze --no-fatal-infos
           flutter test
       - name: Build Debug APK (Manual Only)
         if: github.event_name == 'workflow_dispatch'
