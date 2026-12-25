@@ -25,8 +25,8 @@ rustc 1.85.1, g++ 14.2.0, Python 3.13.18, pytest 9.0.3):
 | C++ outpaint | `g++ -std=c++17 -O2 native/outpaint_fill.cpp native/test_outpaint.cpp -o t && ./t` | all passed |
 | Python | `python3 -m pytest -q` | 13 passed |
 | Flutter | `flutter test` | 11 passed (6 widget + 5 native-bridge FFI against the host-built `libpro_video_core.so`); with the library removed the 5 FFI tests fail by design (exit 1) instead of skipping |
-| Android JVM unit tests | `./gradlew :app:testDebugUnitTest` (CI) | pending first CI run |
-| APK | `flutter build apk --debug` + `unzip -l` verification (CI) | pending first CI run |
+| Android JVM unit tests | `./gradlew :app:testDebugUnitTest` (CI) | BUILD SUCCESSFUL (FrameAccountingTest: recycle over 10000 frames, budget denial, exception release, double-close, pool exhaustion) |
+| APK | `flutter build apk --debug` + `unzip -l` verification (CI) | run 51771233028 all jobs success; debug APK 154948715 bytes, sha256 7c7e1e516292dd3a0d19576e905a01b5592d0538f2e0ccf5bd2bb9d880cfe6dd; artifact re-downloaded locally and `unzip -l` re-verified: lib/arm64-v8a + lib/armeabi-v7a each contain libpro_video_core.so and libpro_native.so (ARM ELF, stripped) |
 | Flutter | `flutter analyze --no-fatal-infos` | 0 errors (17 pre-existing deprecation infos, none in new code) |
 | APK | `flutter build apk` | **not run** (no Android SDK in sandbox) |
 
@@ -45,7 +45,7 @@ rustc 1.85.1, g++ 14.2.0, Python 3.13.18, pytest 9.0.3):
 | R9 | Pro editing features 1-9 (see below) | mostly missing |
 | R10 | On-device AI downloaded on demand, never bundled | missing |
 | R11 | License register (LICENSES.md) | this milestone |
-| R12 | APK with all native libraries built in CI | in progress (CI job builds Rust + C++ for arm64-v8a/armeabi-v7a, packages via jniLibs, verifies with `unzip -l`; awaiting first green run) |
+| R12 | APK with all native libraries built in CI | done for debug APK (CI run 51771233028 green; release/split sizing still pending) |
 | R13 | No secrets in files/logs | enforced |
 
 ## Feature audit
@@ -135,9 +135,10 @@ Legend: **REAL** = implemented and exercised by a host test or real plugin call.
 |---|---|---|
 | Rust core compiled for host | REAL | `cargo test` |
 | C++ native compiled for host | REAL | CI `g++` steps |
-| Rust `.so` packaged into the APK | MISSING | CI APK step never builds it |
-| Android platform dir committed | MISSING | `app/android` absent; CI generates it |
-| APK built in CI | PARTIAL | `.github/workflows/ci.yml` builds debug APK only on `workflow_dispatch`, without native libs |
+| Rust `.so` packaged into the APK | REAL | verified in CI run 51771233028 and from the downloaded artifact: `lib/arm64-v8a/libpro_video_core.so` (596824 bytes) and `lib/armeabi-v7a/libpro_video_core.so` (411400 bytes) |
+| C++ `.so` packaged into the APK | REAL | same run: `libpro_native.so` arm64-v8a 271712 bytes, armeabi-v7a 158696 bytes, via CMake + NDK toolchain |
+| Android platform dir committed | REAL | `app/android` committed (SDK 36, NDK 28.2.13676358 pinned, Gradle wrapper committed) |
+| APK built in CI | REAL (debug) | run 51771233028: https://github.com/xxsazss/pro-video-editor/actions/runs/51771233028 all 5 jobs success; debug APK 154948715 bytes (fat debug build incl. x86_64 flutter engine and Vulkan validation layer; release/split builds will be smaller) |
 | `LICENSES.md` | MISSING | this milestone adds it |
 | Secrets in files/logs | none | token used only inline, removed from git config |
 
@@ -147,7 +148,7 @@ Legend: **REAL** = implemented and exercised by a host test or real plugin call.
 |---|---|---|
 | M1 | Audit, PROGRESS.md, LICENSES.md | done |
 | M2 | Memory governor, frame pool, project format, undo/redo, autosave + crash recovery (feature 1) | done (Rust core + FFI + Dart bridge + tests; see verification log) |
-| M3 | FFI surface + Dart bridge for M2; Android native libs in CI; MediaCodec routing through pool/governor | in progress (FFI + Dart bridge done and fail-if-missing in CI; Android native CI job written, awaiting green run; MediaCodec native code written, device runtime pending) |
+| M3 | FFI surface + Dart bridge for M2; Android native libs in CI; MediaCodec routing through pool/governor | build pipeline done (CI run 51771233028 green, APK verified); MediaCodec device runtime PENDING (compiled + JVM accounting tests pass; no device run yet) |
 | M4 | Multi-track timeline model + edit ops (feature 2) | core done (Rust ops + snap + markers + tests); timeline UI wiring pending |
 | M5 | Keyframes/bezier/speed ramp/reverse/freeze (feature 3) | pending |
 | M6 | Color (feature 4) | pending |
@@ -168,18 +169,22 @@ Legend: **REAL** = implemented and exercised by a host test or real plugin call.
 
 ## Next step
 
-M3 verification: first green CI run of `build-android-apk` (Rust + C++ for
-arm64-v8a/armeabi-v7a via cargo-ndk + CMake, `unzip -l` APK verification,
-Android JVM unit tests) plus the `testDebugUnitTest` result for the Kotlin
-frame-accounting tests. MediaCodec preview/export device behaviour stays
-**pending** until run on hardware; Flutter preview still uses `video_player`
-until a platform-view Surface is wired. Then M4 UI: drive the timeline widget
-from the Rust project model through the Dart bridge.
+1. Device verification (pending hardware): install the CI debug APK, run
+   MediaCodec preview/export through the MethodChannel entry, confirm JNI
+   symbols resolve at runtime and frame leases balance under load. RAM/FPS
+   stay **unmeasured** until then.
+2. Wire Flutter preview to the MediaCodec player via a platform-view Surface
+   (today Dart preview still uses `video_player`).
+3. M4 UI: drive the timeline widget from the Rust project model through the
+   Dart bridge (ops, snap and markers are ready in the core).
+4. Release engineering: `flutter build apk --release --split-per-abi` sizing
+   (current 154948715-byte debug APK is a fat debug build).
 
-M2 defects found by its own new tests and fixed in the same milestone:
-`FramePool::clear` did not invalidate outstanding handles (stale handle could
-alias a new frame); `ProjectHistory::undo/redo` dropped the op when inversion
-failed (now transactional: history is unchanged on failure).
+M3 CI failures found and fixed along the way: `MediaExtractor` seek constant
+is `SEEK_TO_CLOSEST_SYNC` (value 2), not `SEEK_TO_*_FRAME` (SDK 36 compile
+error, fixed in bf18769 lineage). M2 defects fixed in-milestone:
+`FramePool::clear` did not invalidate outstanding handles; `ProjectHistory`
+undo/redo now transactional on failure.
 
 Known pre-existing defects still open (not M2/M3 regressions): Dart `EasingPreset`
 duplicates Rust `cubic_bezier_ease` instead of calling the bridge; C++
