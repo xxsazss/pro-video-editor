@@ -14,6 +14,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.io.ByteArrayOutputStream
 
 @RunWith(AndroidJUnit4::class)
 class ControlsReleaseTest {
@@ -41,9 +42,9 @@ class ControlsReleaseTest {
         if (found == null) {
             val visible = device.findObjects(By.textContains("")).mapNotNull { it.text }.take(25)
             val pkg = device.currentPackageName
-            val accessibility = device.executeShellCommand(
-                "uiautomator dump /sdcard/window.xml && cat /sdcard/window.xml"
-            )
+            val hierarchy = ByteArrayOutputStream()
+            device.dumpWindowHierarchy(hierarchy)
+            val accessibility = hierarchy.toString("UTF-8")
             throw AssertionError(
                 "Timed out waiting for text: $text | foreground package: $pkg | visible texts: $visible | accessibility: ${accessibility.take(6000)}"
             )

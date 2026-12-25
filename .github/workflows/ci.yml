@@ -213,7 +213,7 @@ jobs:
           arch: x86_64
           profile: pixel_6
           script: |
-            cd app/android && ./gradlew :app:connectedReleaseAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.proeditor.pro_video_editor_app.ControlsReleaseTest#tierToggleFlipsTooltip; ec=$?; adb shell uiautomator dump /sdcard/window.xml >/dev/null 2>&1; adb pull /sdcard/window.xml /tmp/pve-window.xml >/dev/null 2>&1; head -c 20000 /tmp/pve-window.xml 2>/dev/null; adb logcat -d -v threadtime | grep -E 'AndroidRuntime|FATAL EXCEPTION|Flutter|pro_video_editor|NativeCore|ERROR' | tail -250; find ../build -name "*.txt" -path "*androidTests*" -exec cat {} \; 2>/dev/null | head -300; exit $ec
+            cd app/android && ./gradlew :app:connectedReleaseAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.proeditor.pro_video_editor_app.ControlsReleaseTest#tierToggleFlipsTooltip; ec=$?; adb logcat -d -v threadtime | grep -E 'AndroidRuntime|FATAL EXCEPTION|Flutter|pro_video_editor|NativeCore|ERROR' | tail -250; find ../build -name "*.txt" -path "*androidTests*" -exec cat {} \; 2>/dev/null | head -300; exit $ec
       - name: Upload instrumented test reports
         if: always()
         uses: actions/upload-artifact@v4
