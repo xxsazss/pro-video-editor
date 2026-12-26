@@ -364,16 +364,26 @@ class ProjectController extends ChangeNotifier {
 
   bool get canUndo {
     if (nativeAvailable) {
-      _history ??= NativeProjectHistory.unlimited();
-      return _history!.canUndo();
+      try {
+        _history ??= NativeProjectHistory.unlimited();
+        return _history!.canUndo();
+      } catch (_) {
+        // History queries run during build(); never let an FFI error escape
+        // into the widget tree. The snapshot stack remains available.
+        return _undoStack.isNotEmpty;
+      }
     }
     return _undoStack.isNotEmpty;
   }
 
   bool get canRedo {
     if (nativeAvailable) {
-      _history ??= NativeProjectHistory.unlimited();
-      return _history!.canRedo();
+      try {
+        _history ??= NativeProjectHistory.unlimited();
+        return _history!.canRedo();
+      } catch (_) {
+        return _redoStack.isNotEmpty;
+      }
     }
     return _redoStack.isNotEmpty;
   }
@@ -422,80 +432,126 @@ class ProjectController extends ChangeNotifier {
     return null;
   }
 
-  Future<bool> applyOp(Map<String, dynamic> op) async {
-    final String opJson = jsonEncode(op);
-    if (nativeAvailable) {
-      _history ??= NativeProjectHistory.unlimited();
-      final String? result = _history!.apply(projectJson, opJson);
-      if (result == null) {
-        lastError = 'The native core rejected that edit.';
-        notifyListeners();
-        return false;
-      }
-      _project =
-          DartProject.fromJson(jsonDecode(result) as Map<String, dynamic>);
-      lastError = null;
-      _afterChange();
-      return true;
-    }
-    _undoStack.add(projectJson);
+  bool _reject(String message) {
+    lastError = message;
+    notifyListeners();
+    return false;
+  }
+
+  void _recordUndo(String snapshot, {bool clearRedo = true}) {
+    _undoStack.add(snapshot);
     if (_undoStack.length > 200) _undoStack.removeAt(0);
-    _redoStack.clear();
+    if (clearRedo) _redoStack.clear();
+  }
+
+  void _recordRedo(String snapshot) {
+    _redoStack.add(snapshot);
+    if (_redoStack.length > 200) _redoStack.removeAt(0);
+  }
+
+  Future<bool> applyOp(Map<String, dynamic> op) async {
+    final String previous = projectJson;
+    final String opJson;
+    try {
+      opJson = jsonEncode(op);
+    } catch (error) {
+      return _reject('The edit could not be serialized: $error');
+    }
+    if (nativeAvailable) {
+      try {
+        _history ??= NativeProjectHistory.unlimited();
+        final String? result = _history!.apply(previous, opJson);
+        if (result == null) {
+          return _reject('The native core rejected that edit.');
+        }
+        final DartProject updated =
+            DartProject.fromJson(jsonDecode(result) as Map<String, dynamic>);
+        _project = updated;
+        _recordUndo(previous);
+        lastError = null;
+        _afterChange();
+        return true;
+      } catch (error) {
+        return _reject('The native core could not apply that edit: $error');
+      }
+    }
     try {
       _applyOpFallback(op);
-    } catch (e) {
-      _undoStack.removeLast();
-      lastError = e.toString();
-      notifyListeners();
-      return false;
+    } catch (error) {
+      // A fallback operation can fail after partially mutating the model.
+      // Restore the snapshot so a visible error never leaves a half-edit.
+      try {
+        _project =
+            DartProject.fromJson(jsonDecode(previous) as Map<String, dynamic>);
+      } catch (_) {}
+      return _reject('The edit could not be applied: $error');
     }
+    _recordUndo(previous);
     lastError = null;
     _afterChange();
     return true;
   }
 
   Future<bool> undo() async {
+    final String previous = projectJson;
     if (nativeAvailable) {
-      _history ??= NativeProjectHistory.unlimited();
-      final String? result = _history!.undo(projectJson);
-      if (result == null) {
-        lastError = 'Nothing to undo.';
-        notifyListeners();
-        return false;
+      try {
+        _history ??= NativeProjectHistory.unlimited();
+        final String? result = _history!.undo(previous);
+        if (result == null) return _reject('Nothing to undo.');
+        _project =
+            DartProject.fromJson(jsonDecode(result) as Map<String, dynamic>);
+        if (_undoStack.isNotEmpty) _undoStack.removeLast();
+        _recordRedo(previous);
+        lastError = null;
+        _afterChange();
+        return true;
+      } catch (error) {
+        return _reject('The native core could not undo that edit: $error');
       }
-      _project =
-          DartProject.fromJson(jsonDecode(result) as Map<String, dynamic>);
+    }
+    if (_undoStack.isEmpty) return _reject('Nothing to undo.');
+    try {
+      _recordRedo(previous);
+      _project = DartProject.fromJson(
+          jsonDecode(_undoStack.removeLast()) as Map<String, dynamic>);
+      lastError = null;
       _afterChange();
       return true;
+    } catch (error) {
+      return _reject('The edit could not be undone: $error');
     }
-    if (_undoStack.isEmpty) return false;
-    _redoStack.add(projectJson);
-    _project = DartProject.fromJson(
-        jsonDecode(_undoStack.removeLast()) as Map<String, dynamic>);
-    _afterChange();
-    return true;
   }
 
   Future<bool> redo() async {
+    final String previous = projectJson;
     if (nativeAvailable) {
-      _history ??= NativeProjectHistory.unlimited();
-      final String? result = _history!.redo(projectJson);
-      if (result == null) {
-        lastError = 'Nothing to redo.';
-        notifyListeners();
-        return false;
+      try {
+        _history ??= NativeProjectHistory.unlimited();
+        final String? result = _history!.redo(previous);
+        if (result == null) return _reject('Nothing to redo.');
+        _project =
+            DartProject.fromJson(jsonDecode(result) as Map<String, dynamic>);
+        if (_redoStack.isNotEmpty) _redoStack.removeLast();
+        _recordUndo(previous, clearRedo: false);
+        lastError = null;
+        _afterChange();
+        return true;
+      } catch (error) {
+        return _reject('The native core could not redo that edit: $error');
       }
-      _project =
-          DartProject.fromJson(jsonDecode(result) as Map<String, dynamic>);
+    }
+    if (_redoStack.isEmpty) return _reject('Nothing to redo.');
+    try {
+      _recordUndo(previous, clearRedo: false);
+      _project = DartProject.fromJson(
+          jsonDecode(_redoStack.removeLast()) as Map<String, dynamic>);
+      lastError = null;
       _afterChange();
       return true;
+    } catch (error) {
+      return _reject('The edit could not be redone: $error');
     }
-    if (_redoStack.isEmpty) return false;
-    _undoStack.add(projectJson);
-    _project = DartProject.fromJson(
-        jsonDecode(_redoStack.removeLast()) as Map<String, dynamic>);
-    _afterChange();
-    return true;
   }
 
   void _afterChange() {
@@ -555,7 +611,9 @@ class ProjectController extends ChangeNotifier {
   Future<bool> trimClip(String clipId,
       {double? newIn, double? newOut, double? newStart}) {
     final DartClip? clip = _project.clipById(clipId);
-    if (clip == null) return Future<bool>.value(false);
+    if (clip == null) {
+      return Future<bool>.value(_reject('Select a clip to trim.'));
+    }
     return applyOp(<String, dynamic>{
       'TrimClip': <String, dynamic>{
         'clip_id': clipId,
@@ -573,7 +631,9 @@ class ProjectController extends ChangeNotifier {
     final DartClip? clip = _project.clipById(clipId);
     final ({int trackIndex, int clipIndex})? location =
         _project.locateClip(clipId);
-    if (clip == null || location == null) return Future<bool>.value(false);
+    if (clip == null || location == null) {
+      return Future<bool>.value(_reject('Select a clip to split.'));
+    }
     if (timelineSec <= clip.startSec + 0.05 ||
         timelineSec >= clip.endSec - 0.05) {
       lastError = 'Move the playhead inside the clip to split it.';
@@ -603,7 +663,9 @@ class ProjectController extends ChangeNotifier {
     final DartClip? clip = _project.clipById(clipId);
     final ({int trackIndex, int clipIndex})? location =
         _project.locateClip(clipId);
-    if (clip == null || location == null) return Future<bool>.value(false);
+    if (clip == null || location == null) {
+      return Future<bool>.value(_reject('Select a clip to delete.'));
+    }
     return applyOp(<String, dynamic>{
       'RippleDeleteClip': <String, dynamic>{
         'track_id': _project.tracks[location.trackIndex].id,
@@ -616,11 +678,17 @@ class ProjectController extends ChangeNotifier {
   Future<bool> moveClipBy(String clipId, int direction) {
     final ({int trackIndex, int clipIndex})? location =
         _project.locateClip(clipId);
-    if (location == null) return Future<bool>.value(false);
+    if (location == null) {
+      return Future<bool>.value(_reject('Select a clip to move.'));
+    }
     final int target = location.clipIndex + direction;
     final DartTrack track = _project.tracks[location.trackIndex];
-    if (target < 0 || target >= track.clips.length)
-      return Future<bool>.value(false);
+    if (target < 0 || target >= track.clips.length) {
+      final String message = direction < 0
+          ? 'Move left with nowhere to move.'
+          : 'Move right with nowhere to move.';
+      return Future<bool>.value(_reject(message));
+    }
     return applyOp(<String, dynamic>{
       'SwapClipPositions': <String, dynamic>{
         'track_id': track.id,
@@ -632,7 +700,7 @@ class ProjectController extends ChangeNotifier {
 
   Future<bool> addKeyframeAt(String clipId, double timeSec) async {
     final DartClip? clip = _project.clipById(clipId);
-    if (clip == null) return false;
+    if (clip == null) return _reject('Select a clip to add a keyframe.');
     for (int i = 0; i < clip.keyframes.length; i++) {
       if ((clip.keyframes[i].timeSec - timeSec).abs() < 0.05) {
         final Map<String, dynamic> remove = <String, dynamic>{

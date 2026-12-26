@@ -281,27 +281,32 @@ class _ProjectTimelineState extends State<ProjectTimeline> {
   }
 
   Widget _buildHandle(DartClip clip, bool head, double pxPerSec) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onHorizontalDragStart: (DragStartDetails details) {
-        _beginDrag(clip, head);
-      },
-      onHorizontalDragUpdate: (DragUpdateDetails details) {
-        _updateDrag(clip, details.delta.dx, pxPerSec);
-      },
-      onHorizontalDragEnd: (DragEndDetails details) {
-        _endDrag(clip.id);
-      },
-      child: SizedBox(
-        width: 12,
-        height: 22,
-        child: Center(
-          child: Container(
-            width: 3,
-            height: 12,
-            decoration: BoxDecoration(
-              color: Colors.white70,
-              borderRadius: BorderRadius.circular(2),
+    return Semantics(
+      container: true,
+      button: true,
+      label: head ? 'Trim head' : 'Trim tail',
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onHorizontalDragStart: (DragStartDetails details) {
+          _beginDrag(clip, head);
+        },
+        onHorizontalDragUpdate: (DragUpdateDetails details) {
+          _updateDrag(clip, details.delta.dx, pxPerSec);
+        },
+        onHorizontalDragEnd: (DragEndDetails details) {
+          _endDrag(clip.id);
+        },
+        child: SizedBox(
+          width: 12,
+          height: 22,
+          child: Center(
+            child: Container(
+              width: 3,
+              height: 12,
+              decoration: BoxDecoration(
+                color: Colors.white70,
+                borderRadius: BorderRadius.circular(2),
+              ),
             ),
           ),
         ),

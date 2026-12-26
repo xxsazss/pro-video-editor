@@ -1,5 +1,6 @@
 package com.proeditor.pro_video_editor_app
 
+import android.os.Build
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
@@ -18,6 +19,19 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         flutterEngine.accessibilityChannel.onAndroidAccessibilityEnabled()
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "pro_video_editor/debug")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "getDeviceInfo" -> result.success(
+                        mapOf<String, Any>(
+                            "model" to "${Build.MANUFACTURER} ${Build.MODEL}",
+                            "abi" to Build.SUPPORTED_ABIS.joinToString(", "),
+                            "native" to probeNativeCore()
+                        )
+                    )
+                    else -> result.notImplemented()
+                }
+            }
         EventChannel(flutterEngine.dartExecutor.binaryMessenger, "pro_video_editor/media_codec/events")
             .setStreamHandler(object : EventChannel.StreamHandler {
                 override fun onListen(arguments: Any?, sink: EventChannel.EventSink?) {
@@ -101,5 +115,26 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    private fun probeNativeCore(): String {
+        var governor = 0L
+        return try {
+            governor = NativeCore.nativeGovernorNew(0)
+            if (governor == 0L) {
+                "unavailable: native governor allocation returned null"
+            } else {
+                "available; native governor loaded"
+            }
+        } catch (t: Throwable) {
+            "unavailable: ${t.javaClass.simpleName}: ${t.message ?: t}"
+        } finally {
+            if (governor != 0L) {
+                try {
+                    NativeCore.nativeGovernorFree(governor)
+                } catch (_: Throwable) {
+                }
+            }
+        }
     }
 }

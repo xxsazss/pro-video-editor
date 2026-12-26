@@ -9,6 +9,7 @@ import 'roto_panel.dart';
 import 'voice_panel.dart';
 import 'outpaint_foley_panel.dart';
 import 'timeline_widget.dart';
+import 'debug_report.dart';
 import 'project_controller.dart';
 import 'media_codec_channel.dart';
 import 'ai_models.dart';
@@ -65,6 +66,7 @@ class _EditorScreenState extends State<EditorScreen>
   bool isPlaying = false;
   double playheadSec = 0.0;
   String renderStatus = '';
+  String? _lastUiError;
   String? _selectedClipId;
 
   DeviceTier tier = DeviceTier.high;
@@ -324,6 +326,7 @@ class _EditorScreenState extends State<EditorScreen>
   }
 
   void _showError(String message) {
+    _lastUiError = message;
     if (!mounted) return;
     showDialog<void>(
       context: context,
@@ -341,14 +344,39 @@ class _EditorScreenState extends State<EditorScreen>
   }
 
   Future<void> _runOp(Future<bool> Function() op, String successMessage) async {
-    final bool ok = await op();
+    bool ok = false;
+    try {
+      ok = await op();
+    } catch (error) {
+      _lastUiError = error.toString();
+    }
     if (!mounted) return;
     if (ok) {
+      _lastUiError = null;
       setState(() => renderStatus = successMessage);
     } else {
-      _showError(_project.lastError ?? 'That edit could not be applied.');
+      _showError(_lastUiError ??
+          _project.lastError ??
+          'That edit could not be applied.');
     }
     unawaited(_syncPreviewToPlayhead());
+  }
+
+  Future<void> _copyDebugLog() async {
+    try {
+      final String report = await createDebugReport(
+        lastError: _lastUiError ?? _project.lastError,
+        status: renderStatus,
+        storagePath: _project.storageDir,
+        clipCount: _videoClips.length,
+        trackCount: _project.project.tracks.length,
+      );
+      await Clipboard.setData(ClipboardData(text: report));
+      if (!mounted) return;
+      setState(() => renderStatus = 'Debug log copied to clipboard');
+    } catch (error) {
+      _showError('Could not copy debug log: $error');
+    }
   }
 
   Future<void> _addKeyframe() async {
@@ -571,6 +599,14 @@ class _EditorScreenState extends State<EditorScreen>
                   : Colors.greenAccent,
             ),
           ),
+          IconButton(
+            tooltip: 'Debug log',
+            onPressed: _copyDebugLog,
+            icon: const Icon(
+              Icons.bug_report,
+              color: Colors.orangeAccent,
+            ),
+          ),
           TextButton(
             onPressed: () => showAiModelsSheet(context),
             child:
@@ -693,7 +729,10 @@ class _EditorScreenState extends State<EditorScreen>
                     TextButton(
                       onPressed: () {
                         final DartClip? clip = _selectedOrCurrentClip();
-                        if (clip == null) return;
+                        if (clip == null) {
+                          _showError('Select a clip to move left.');
+                          return;
+                        }
                         unawaited(_runOp(() => _project.moveClipBy(clip.id, -1),
                             'Clip moved left'));
                       },
@@ -702,7 +741,10 @@ class _EditorScreenState extends State<EditorScreen>
                     TextButton(
                       onPressed: () {
                         final DartClip? clip = _selectedOrCurrentClip();
-                        if (clip == null) return;
+                        if (clip == null) {
+                          _showError('Select a clip to move right.');
+                          return;
+                        }
                         unawaited(_runOp(() => _project.moveClipBy(clip.id, 1),
                             'Clip moved right'));
                       },
@@ -722,15 +764,8 @@ class _EditorScreenState extends State<EditorScreen>
                       child: const Text('Delete'),
                     ),
                     TextButton(
-                      onPressed: () async {
-                        final bool ok = await _project.save();
-                        if (!mounted) return;
-                        if (ok) {
-                          setState(() => renderStatus = 'Project saved');
-                        } else {
-                          _showError(_project.lastError ?? 'Save failed.');
-                        }
-                      },
+                      onPressed: () => unawaited(
+                          _runOp(() => _project.save(), 'Project saved')),
                       child: const Text('Save'),
                     ),
                   ],

@@ -26,9 +26,14 @@ class ControlsReleaseTest {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         device = UiDevice.getInstance(instrumentation)
         val targetContext = instrumentation.targetContext
-        File(targetContext.cacheDir, "pro_video_editor").deleteRecursively()
+        // Flutter's Android Directory.systemTemp uses code_cache, while some
+        // test runs also leave data in cache. Clear both before every launch.
+        listOfNotNull(targetContext.cacheDir, targetContext.codeCacheDir, targetContext.filesDir)
+            .forEach { dir -> File(dir, "pro_video_editor").deleteRecursively() }
         scenario = ActivityScenario.launch(MainActivity::class.java)
         waitForText("Import", 60000)
+        waitForText("sample_clip.mp4", 60000)
+        device.waitForIdle(1000)
     }
 
     @After
@@ -277,7 +282,13 @@ class ControlsReleaseTest {
         val y = seekIntoClip()
         assertTrue("Could not seek playhead into clip via timeline tap", y > 0)
         val width = device.displayWidth
-        device.swipe(width * 93 / 100, y, width * 72 / 100, y, 24)
+        val tail = waitForObject(20000) { findTextOrDescriptionContaining("Trim tail") }
+        assertNotNull("Tail trim handle not found", tail)
+        val bounds = tail!!.visibleBounds
+        val startX = bounds.centerX()
+        val startY = bounds.centerY()
+        val endX = (startX - width * 21 / 100).coerceAtLeast(1)
+        device.swipe(startX, startY, endX, startY, 24)
         val trimmed = hasTextContaining("trimmed", 25000)
         val err = hasTextContaining("Something went wrong", 3000)
         assertTrue("Trim drag must visibly succeed or visibly fail", trimmed || err)
